@@ -7,7 +7,7 @@ import {
   ArrowRight, CheckCircle, ChevronDown, Star,
   Phone, Mail, MapPin, Users, Shield, Clock,
   Terminal, FlaskConical, Cpu, Leaf, Signal, Landmark,
-  Scale, HardHat
+  Scale, HardHat, GraduationCap
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
@@ -233,7 +233,7 @@ const VerticalCard = ({ v, active, onClick, isMobile }) => {
         padding: isMobile ? "14px 16px" : "20px 18px",
         borderRadius: 16, border: isActive ? `1.5px solid ${v.border.replace(".25",",.6")}` : "1.5px solid rgba(255,255,255,.07)",
         background: isActive ? v.bg : "rgba(255,255,255,.02)",
-        cursor: "pointer", textAlign: "left", transition: "all .25s",
+        cursor: "pointer", textAlign: "left", transition: "all .25s", flexShrink: 0, minHeight: 48, whiteSpace: isMobile ? "nowrap" : "normal",
         fontFamily: "'DM Sans',sans-serif",
         boxShadow: isActive ? `0 0 24px ${v.accent}18` : "none",
       }}
@@ -268,13 +268,13 @@ const VerticalPanel = ({ v, isMobile, lang }) => {
           </h2>
           <p style={{ color: "#94A3B8", fontSize: ".95rem", lineHeight: 1.75, maxWidth: 480 }}>{v.detail}</p>
         </div>
-        <div style={{ display: "flex", gap: 10, flexShrink: 0 }}>
-          <Link href={v.candidature} style={{ padding: "10px 18px", borderRadius: 11, background: v.bg, border: `1px solid ${v.border}`, color: v.accent, fontWeight: 700, fontSize: ".82rem", textDecoration: "none", display: "flex", alignItems: "center", gap: 7, transition: "all .2s", fontFamily: "'DM Sans',sans-serif" }}
+        <div style={{ display: "flex", gap: 10, flexShrink: 0, flexWrap: "wrap", width: isMobile ? "100%" : "auto" }}>
+          <Link href={v.candidature} style={{ padding: "12px 18px", minHeight: 44, flex: isMobile ? "1 1 0" : "none", justifyContent: "center", borderRadius: 11, background: v.bg, border: `1px solid ${v.border}`, color: v.accent, fontWeight: 700, fontSize: ".82rem", textDecoration: "none", display: "flex", alignItems: "center", gap: 7, transition: "all .2s", fontFamily: "'DM Sans',sans-serif" }}
             onMouseEnter={e => e.currentTarget.style.background = v.bg.replace(".06", ".12")}
             onMouseLeave={e => e.currentTarget.style.background = v.bg}>
             {lang === "en" ? "Apply" : "Postuler"}
           </Link>
-          <Link href={v.path} style={{ padding: "10px 20px", borderRadius: 11, background: v.grad, border: "none", color: "#fff", fontWeight: 700, fontSize: ".82rem", textDecoration: "none", display: "flex", alignItems: "center", gap: 7, boxShadow: `0 4px 18px ${v.accent}35`, transition: "all .2s", fontFamily: "'DM Sans',sans-serif" }}
+          <Link href={v.path} style={{ padding: "12px 20px", minHeight: 44, flex: isMobile ? "1 1 0" : "none", justifyContent: "center", borderRadius: 11, background: v.grad, border: "none", color: "#fff", fontWeight: 700, fontSize: ".82rem", textDecoration: "none", display: "flex", alignItems: "center", gap: 7, boxShadow: `0 4px 18px ${v.accent}35`, transition: "all .2s", fontFamily: "'DM Sans',sans-serif" }}
             onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-2px)"; e.currentTarget.style.filter = "brightness(1.1)"; }}
             onMouseLeave={e => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.filter = "none"; }}>
             {lang === "en" ? "Discover" : "Découvrir"} <ArrowRight size={14} />
@@ -283,7 +283,7 @@ const VerticalPanel = ({ v, isMobile, lang }) => {
       </div>
 
       {/* Stats */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3,1fr)", gap: 12 }}>
         {v.stats.map(([val, lbl], i) => (
           <div key={i} style={{ padding: "16px 14px", borderRadius: 14, background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.07)", textAlign: "center" }}>
             <div style={{ fontFamily: "'Sora',sans-serif", fontWeight: 800, fontSize: "1.1rem", color: v.accent, marginBottom: 4 }}>{val}</div>
@@ -382,7 +382,7 @@ export default function Home() {
       `}</style>
 
       {/* ══ NAV ══════════════════════════════════════════════ */}
-      <nav style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 100, padding: "0 2rem", height: 66, background: scrolled ? "rgba(8,13,26,0.96)" : "transparent", backdropFilter: scrolled ? "blur(20px)" : "none", borderBottom: scrolled ? "1px solid rgba(255,255,255,.06)" : "none", transition: "all .3s", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+      <nav style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 100, padding: isMobile ? "0 1rem" : "0 2rem", height: 66, background: scrolled ? "rgba(8,13,26,0.96)" : "transparent", backdropFilter: scrolled ? "blur(20px)" : "none", borderBottom: scrolled ? "1px solid rgba(255,255,255,.06)" : "none", transition: "all .3s", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <img src="/logo.png" alt="TalentFlux — Recrutement spécialisé Suisse" style={{ height: 36, objectFit: "contain" }} />
         </div>
@@ -391,6 +391,9 @@ export default function Home() {
             <span key={id} onClick={() => scrollTo(id)} style={{ color: "#64748B", fontSize: ".85rem", cursor: "pointer", transition: "color .2s" }}
               onMouseEnter={e => e.target.style.color = "#F1F5F9"} onMouseLeave={e => e.target.style.color = "#64748B"}>{label}</span>
           ))}
+          <Link href={lang === "en" ? "/en/graduates" : "/etudiants"} style={{ color: "#2DD4BF", fontSize: ".85rem", fontWeight: 700, textDecoration: "none", display: "flex", alignItems: "center", gap: 6 }}>
+            <GraduationCap size={15} /> {lang === "en" ? "Graduates" : "Étudiants"}
+          </Link>
           <button onClick={() => scrollTo("contact")} style={{ background: "linear-gradient(135deg,#2563EB,#0EA5E9)", border: "none", color: "#fff", padding: "10px 22px", borderRadius: 12, fontWeight: 700, fontSize: ".85rem", cursor: "pointer", boxShadow: "0 0 20px rgba(14,165,233,.3)", fontFamily: "'DM Sans',sans-serif", transition: "all .3s" }}
             onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-2px)"; e.currentTarget.style.boxShadow = "0 0 36px rgba(56,189,248,.5)"; }}
             onMouseLeave={e => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = "0 0 20px rgba(14,165,233,.3)"; }}>
@@ -398,12 +401,17 @@ export default function Home() {
           </button>
         </div>
         {isMobile && (
-          <button onClick={() => scrollTo("contact")} style={{ background: "linear-gradient(135deg,#2563EB,#0EA5E9)", border: "none", color: "#fff", padding: "8px 16px", borderRadius: 10, fontWeight: 700, fontSize: ".82rem", cursor: "pointer", fontFamily: "'DM Sans',sans-serif" }}>{lang === "en" ? "Contact →" : "Contact →"}</button>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <Link href={lang === "en" ? "/en/graduates" : "/etudiants"} aria-label={lang === "en" ? "Students and graduates" : "Étudiants et jeunes diplômés"} style={{ display: "flex", alignItems: "center", gap: 6, minHeight: 40, padding: "0 12px", borderRadius: 10, border: "1px solid rgba(45,212,191,.35)", color: "#2DD4BF", fontWeight: 700, fontSize: ".78rem", textDecoration: "none" }}>
+              <GraduationCap size={15} /> {lang === "en" ? "Grads" : "Étudiants"}
+            </Link>
+            <button onClick={() => scrollTo("contact")} style={{ background: "linear-gradient(135deg,#2563EB,#0EA5E9)", border: "none", color: "#fff", padding: "0 16px", minHeight: 40, borderRadius: 10, fontWeight: 700, fontSize: ".82rem", cursor: "pointer", fontFamily: "'DM Sans',sans-serif" }}>Contact →</button>
+          </div>
         )}
       </nav>
 
       {/* ══ HERO ════════════════════════════════════════════ */}
-      <section className="home-grid" style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", position: "relative", padding: isMobile ? "100px 1.4rem 60px" : "130px 2rem 90px" }}>
+      <section className="home-grid" style={{ minHeight: isMobile ? "auto" : "100vh", display: "flex", alignItems: "center", justifyContent: "center", position: "relative", padding: isMobile ? "96px 1.2rem 56px" : "130px 2rem 90px" }}>
         {/* Glows */}
         <div style={{ position: "absolute", top: "15%", left: "8%", width: 480, height: 480, borderRadius: "50%", background: "radial-gradient(circle,rgba(37,99,235,.1),transparent 70%)", animation: "pulseGlow 7s ease-in-out infinite", pointerEvents: "none" }} />
         <div style={{ position: "absolute", bottom: "10%", right: "6%", width: 340, height: 340, borderRadius: "50%", background: "radial-gradient(circle,rgba(192,38,211,.07),transparent 70%)", animation: "pulseGlow 8s ease-in-out infinite 2s", pointerEvents: "none" }} />
@@ -413,7 +421,7 @@ export default function Home() {
           <div style={{ position: "absolute", left: "3%", top: "38%", background: "rgba(8,18,40,.95)", border: "1px solid rgba(56,189,248,.2)", borderRadius: 14, padding: "11px 16px", animation: "float 5s ease-in-out infinite", pointerEvents: "none", zIndex: 1 }}>
             <div style={{ color: "#334155", fontSize: ".6rem", fontWeight: 700, textTransform: "uppercase", marginBottom: 4 }}>{lang === "en" ? "Active network" : "Réseau actif"}</div>
             <div style={{ color: "#F1F5F9", fontSize: ".8rem", fontWeight: 600, display: "flex", alignItems: "center", gap: 7 }}>
-              <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#22C55E", boxShadow: "0 0 6px #22C55E", display: "inline-block" }} /> {lang === "en" ? "8 sectors · Switzerland" : "6 secteurs · Suisse"}
+              <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#22C55E", boxShadow: "0 0 6px #22C55E", display: "inline-block" }} /> {lang === "en" ? "8 sectors · Switzerland" : "8 secteurs · Suisse"}
             </div>
           </div>
           <div style={{ position: "absolute", right: "3%", top: "42%", background: "rgba(8,18,40,.95)", border: "1px solid rgba(212,175,90,.2)", borderRadius: 14, padding: "11px 16px", animation: "float 5s ease-in-out infinite 1.6s", pointerEvents: "none", zIndex: 1 }}>
@@ -442,8 +450,8 @@ export default function Home() {
           {/* Description SEO */}
           <p style={{ color: "#94A3B8", fontSize: "clamp(.92rem,2vw,1.05rem)", lineHeight: 1.85, maxWidth: 620, margin: "0 auto 40px" }}>
             {lang === "en"
-              ? "TalentFlux places rare profiles in Switzerland: IT & Digital, Finance, Engineering, Landscaping, Telecommunications and Pharma & Life Sciences. Data-driven matching, expert verification, 3-month guarantee."
-              : "TalentFlux place les profils rares en Suisse : IT & Digital, Finance, Ingénierie, Paysagisme, Télécommunications et Pharma & Life Sciences. Matching data-driven, vérification expert, garantie 3 mois."}
+              ? "TalentFlux places rare profiles in Switzerland across 8 sectors: IT & Digital, Finance, Engineering, Telecommunications, Pharma & Life Sciences, Law & Compliance, Construction & Architecture and Landscaping. Data-driven matching, expert verification, 3-month guarantee."
+              : "TalentFlux place les profils rares en Suisse dans 8 secteurs : IT & Digital, Finance, Ingénierie, Télécommunications, Pharma & Life Sciences, Droit & Compliance, BTP & Architecture et Paysagisme. Matching data-driven, vérification expert, garantie 3 mois."}
           </p>
 
           {/* CTAs */}
@@ -459,6 +467,19 @@ export default function Home() {
               {lang === "en" ? "Contact us" : "Nous contacter"}
             </button>
           </div>
+
+          {/* Les 8 verticales — visibles dès l'accueil */}
+          <nav aria-label={lang === "en" ? "Our 8 sectors" : "Nos 8 secteurs"} style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2,minmax(0,1fr))" : "repeat(4,minmax(0,1fr))", gap: isMobile ? 8 : 12, marginBottom: 44, textAlign: "left" }}>
+            {verticals.map(v => {
+              const Icon = v.icon;
+              return (
+                <Link key={v.key} href={v.path} style={{ display: "flex", alignItems: "center", gap: 10, padding: isMobile ? "11px 10px" : "13px 16px", minHeight: 48, borderRadius: 14, background: v.bg, border: `1px solid ${v.border}`, textDecoration: "none", minWidth: 0 }}>
+                  <Icon size={isMobile ? 15 : 18} style={{ color: v.accent, flexShrink: 0 }} strokeWidth={1.6} />
+                  <span lang={lang} style={{ color: "#CBD5E1", fontSize: isMobile ? ".72rem" : ".84rem", fontWeight: 600, lineHeight: 1.25, minWidth: 0, hyphens: "auto", WebkitHyphens: "auto" }}>{v.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
 
           {/* Chiffres clés */}
           <div style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2,1fr)" : "repeat(4,1fr)", gap: isMobile ? 20 : 36, paddingTop: 36, borderTop: "1px solid rgba(255,255,255,.06)" }}>
@@ -498,7 +519,7 @@ export default function Home() {
                       <span style={{ color: cluster.color, fontSize: ".65rem", fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase" }}>{cluster.label}</span>
                     </div>
                     {/* Cartes du cluster */}
-                    <div style={{ display: "flex", flexDirection: isMobile ? "row" : "column", gap: isMobile ? 8 : 5, overflowX: isMobile ? "auto" : "unset" }}>
+                    <div style={{ display: "flex", flexDirection: isMobile ? "row" : "column", gap: isMobile ? 8 : 5, overflowX: isMobile ? "auto" : "unset", paddingBottom: isMobile ? 6 : 0 }}>
                       {clusterVerticals.map(v => (
                         <VerticalCard key={v.key} v={v} active={activeTab} onClick={setActiveTab} isMobile={isMobile} />
                       ))}
@@ -542,6 +563,28 @@ export default function Home() {
               );
             })}
           </div>
+        </div>
+      </section>
+
+      {/* ══ ÉTUDIANTS & JEUNES DIPLÔMÉS ═════════════════════ */}
+      <section style={{ padding: isMobile ? "0 1.2rem 56px" : "0 2rem 90px" }}>
+        <div style={{ maxWidth: 1120, margin: "0 auto", padding: isMobile ? 22 : 40, borderRadius: 24, background: "linear-gradient(135deg,rgba(13,148,136,.14),rgba(37,99,235,.08))", border: "1px solid rgba(45,212,191,.25)", display: "flex", flexDirection: isMobile ? "column" : "row", alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between", gap: isMobile ? 20 : 36 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "#2DD4BF", fontSize: ".72rem", fontWeight: 700, letterSpacing: ".16em", textTransform: "uppercase", marginBottom: 12 }}>
+              <GraduationCap size={16} /> {lang === "en" ? "Students & graduates" : "Étudiants & jeunes diplômés"}
+            </div>
+            <h2 style={{ fontFamily: "'Sora',sans-serif", fontSize: "clamp(1.4rem,3.6vw,2.1rem)", fontWeight: 800, color: "#F1F5F9", lineHeight: 1.2, marginBottom: 10 }}>
+              {lang === "en" ? "From degree to first job." : "Du diplôme au premier poste."}
+            </h2>
+            <p style={{ color: "#94A3B8", fontSize: ".95rem", lineHeight: 1.75, maxWidth: 560 }}>
+              {lang === "en"
+                ? "Internships, first permanent roles and graduate programmes in all 8 sectors. Free for candidates; employers and schools welcome."
+                : "Stages, premiers CDI et programmes de relève dans les 8 secteurs. Gratuit pour les candidat·es ; entreprises et écoles bienvenues."}
+            </p>
+          </div>
+          <Link href={lang === "en" ? "/en/graduates" : "/etudiants"} style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 9, padding: "14px 26px", minHeight: 48, borderRadius: 14, background: "linear-gradient(135deg,#0D9488,#14B8A6,#2DD4BF)", color: "#04141A", fontWeight: 700, fontSize: ".95rem", textDecoration: "none", boxShadow: "0 0 28px rgba(20,184,166,.28)" }}>
+            {lang === "en" ? "Discover the graduate programme" : "Découvrir l'espace étudiants"} <ArrowRight size={16} />
+          </Link>
         </div>
       </section>
 
@@ -638,12 +681,12 @@ export default function Home() {
               </div>
               {!sent ? (
                 <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 12 }}>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                  <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 12 }}>
                     {(lang === "en" ? [["First name *", "firstName", "Sophie"], ["Last name", "lastName", "Martin"]] : [["Prénom *", "firstName", "Sophie"], ["Nom", "lastName", "Martin"]]).map(([label, key, ph]) => (
                       <div key={key}>
                         <label style={{ display: "block", color: "#334155", fontSize: ".68rem", fontWeight: 700, letterSpacing: ".1em", textTransform: "uppercase", marginBottom: 6 }}>{label}</label>
                         <input placeholder={ph} value={contactForm[key]} onChange={e => setContactForm(f => ({ ...f, [key]: e.target.value }))}
-                          style={{ width: "100%", padding: "11px 14px", borderRadius: 11, background: "rgba(255,255,255,.04)", border: "1px solid rgba(255,255,255,.08)", color: "#F1F5F9", fontSize: ".88rem", outline: "none", fontFamily: "'DM Sans',sans-serif" }}
+                          style={{ width: "100%", padding: "11px 14px", borderRadius: 11, background: "rgba(255,255,255,.04)", border: "1px solid rgba(255,255,255,.08)", color: "#F1F5F9", fontSize: 16, outline: "none", fontFamily: "'DM Sans',sans-serif" }}
                           onFocus={e => { e.target.style.borderColor = "rgba(56,189,248,.5)"; e.target.style.boxShadow = "0 0 0 3px rgba(14,165,233,.06)"; }}
                           onBlur={e => { e.target.style.borderColor = "rgba(255,255,255,.08)"; e.target.style.boxShadow = "none"; }}
                         />
@@ -653,7 +696,7 @@ export default function Home() {
                   <div>
                     <label style={{ display: "block", color: "#334155", fontSize: ".68rem", fontWeight: 700, letterSpacing: ".1em", textTransform: "uppercase", marginBottom: 6 }}>{lang === "en" ? "Email *" : "Email *"}</label>
                     <input type="email" placeholder="sophie@acme.ch" value={contactForm.email} onChange={e => setContactForm(f => ({ ...f, email: e.target.value }))}
-                      style={{ width: "100%", padding: "11px 14px", borderRadius: 11, background: "rgba(255,255,255,.04)", border: "1px solid rgba(255,255,255,.08)", color: "#F1F5F9", fontSize: ".88rem", outline: "none", fontFamily: "'DM Sans',sans-serif" }}
+                      style={{ width: "100%", padding: "11px 14px", borderRadius: 11, background: "rgba(255,255,255,.04)", border: "1px solid rgba(255,255,255,.08)", color: "#F1F5F9", fontSize: 16, outline: "none", fontFamily: "'DM Sans',sans-serif" }}
                       onFocus={e => { e.target.style.borderColor = "rgba(56,189,248,.5)"; e.target.style.boxShadow = "0 0 0 3px rgba(14,165,233,.06)"; }}
                       onBlur={e => { e.target.style.borderColor = "rgba(255,255,255,.08)"; e.target.style.boxShadow = "none"; }}
                     />
@@ -662,7 +705,7 @@ export default function Home() {
                     <label style={{ display: "block", color: "#334155", fontSize: ".68rem", fontWeight: 700, letterSpacing: ".1em", textTransform: "uppercase", marginBottom: 6 }}>{lang === "en" ? "Message" : "Message"}</label>
                     <textarea placeholder={lang === "en" ? (contactForm.type === "recruiter" ? "Describe your need: sector, role, timeline, context..." : "Your sector, current role, what you're looking for...") : (contactForm.type === "recruiter" ? "Décrivez votre besoin : secteur, rôle, délai, contexte..." : "Votre secteur, rôle actuel, ce que vous recherchez...")}
                       value={contactForm.message} onChange={e => setContactForm(f => ({ ...f, message: e.target.value }))} rows={3}
-                      style={{ width: "100%", padding: "11px 14px", borderRadius: 11, background: "rgba(255,255,255,.04)", border: "1px solid rgba(255,255,255,.08)", color: "#F1F5F9", fontSize: ".88rem", outline: "none", resize: "vertical", fontFamily: "'DM Sans',sans-serif", lineHeight: 1.6 }}
+                      style={{ width: "100%", padding: "11px 14px", borderRadius: 11, background: "rgba(255,255,255,.04)", border: "1px solid rgba(255,255,255,.08)", color: "#F1F5F9", fontSize: 16, outline: "none", resize: "vertical", fontFamily: "'DM Sans',sans-serif", lineHeight: 1.6 }}
                       onFocus={e => { e.target.style.borderColor = "rgba(56,189,248,.5)"; e.target.style.boxShadow = "0 0 0 3px rgba(14,165,233,.06)"; }}
                       onBlur={e => { e.target.style.borderColor = "rgba(255,255,255,.08)"; e.target.style.boxShadow = "none"; }}
                     />
@@ -712,20 +755,20 @@ export default function Home() {
       </section>
 
       {/* ══ FOOTER ══════════════════════════════════════════ */}
-      <footer style={{ borderTop: "1px solid rgba(255,255,255,.06)", padding: "28px 2rem" }}>
-        <div style={{ maxWidth: 1120, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 16 }}>
+      <footer style={{ borderTop: "1px solid rgba(255,255,255,.06)", padding: isMobile ? "28px 1.2rem" : "28px 2rem" }}>
+        <div style={{ maxWidth: 1120, margin: "0 auto", display: "flex", alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap", gap: 16 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <img src="/logo.png" alt="TalentFlux" style={{ height: 30, objectFit: "contain" }} />
             <span style={{ color: "#334155", fontSize: ".72rem" }}>{lang === "en" ? "Specialised recruitment agency · Yverdon-les-Bains, Switzerland" : "Agence de recrutement spécialisée · Yverdon-les-Bains, Suisse"}</span>
           </div>
           <p style={{ color: "#1E3A5F", fontSize: ".72rem" }}>© {new Date().getFullYear()} TalentFlux. {lang === "en" ? "All rights reserved." : "Tous droits réservés."}</p>
-          <div style={{ display: isMobile ? "none" : "flex", gap: 18, flexWrap: "wrap" }}>
-            {(lang === "en" ? [["IT", "/en/it"], ["Finance", "/en/finance"], ["Engineering", "/en/ingenierie"], ["Landscaping", "/en/paysagisme"], ["Telecom", "/en/telecom"], ["Pharma", "/en/pharma"]] : [["IT", "/it"], ["Finance", "/finance"], ["Ingénierie", "/ingenierie"], ["Paysagisme", "/paysagisme"], ["Télécom", "/telecom"], ["Pharma", "/pharma"]]).map(([label, to]) => (
-              <Link key={to} href={to} style={{ color: "#334155", fontSize: ".72rem", textDecoration: "none", transition: "color .2s" }} onMouseEnter={e => e.target.style.color = "#64748B"} onMouseLeave={e => e.target.style.color = "#334155"}>{label}</Link>
+          <div style={{ display: "flex", gap: isMobile ? "4px 16px" : 18, flexWrap: "wrap" }}>
+            {(lang === "en" ? [["IT", "/en/it"], ["Finance", "/en/finance"], ["Engineering", "/en/ingenierie"], ["Telecom", "/en/telecom"], ["Pharma", "/en/pharma"], ["Law", "/en/juridique"], ["Construction", "/en/btp"], ["Landscaping", "/en/paysagisme"], ["Graduates", "/en/graduates"]] : [["IT", "/it"], ["Finance", "/finance"], ["Ingénierie", "/ingenierie"], ["Télécom", "/telecom"], ["Pharma", "/pharma"], ["Droit", "/juridique"], ["BTP", "/btp"], ["Paysagisme", "/paysagisme"], ["Étudiants", "/etudiants"]]).map(([label, to]) => (
+              <Link key={to} href={to} style={{ color: "#64748B", fontSize: ".74rem", textDecoration: "none", padding: isMobile ? "8px 0" : 0, transition: "color .2s" }} onMouseEnter={e => e.target.style.color = "#94A3B8"} onMouseLeave={e => e.target.style.color = "#64748B"}>{label}</Link>
             ))}
             <span style={{ color: "#1E3A5F" }}>·</span>
             {(lang === "en" ? [["Privacy", "/privacy"], ["Terms", "/cgu"], ["Contact", "/contact"]] : [["Confidentialité", "/privacy"], ["CGU", "/cgu"], ["Contact", "/contact"]]).map(([label, to]) => (
-              <Link key={to} href={to} style={{ color: "#334155", fontSize: ".72rem", textDecoration: "none", transition: "color .2s" }} onMouseEnter={e => e.target.style.color = "#64748B"} onMouseLeave={e => e.target.style.color = "#334155"}>{label}</Link>
+              <Link key={to} href={to} style={{ color: "#64748B", fontSize: ".74rem", textDecoration: "none", padding: isMobile ? "8px 0" : 0, transition: "color .2s" }} onMouseEnter={e => e.target.style.color = "#94A3B8"} onMouseLeave={e => e.target.style.color = "#64748B"}>{label}</Link>
             ))}
           </div>
         </div>

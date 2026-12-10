@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   },
   description:
     "Specialized recruitment agency in Switzerland: IT, Finance, Engineering, " +
-    "Landscaping, Telecommunications, Pharma & Life Sciences. Yverdon-les-Bains.",
+    "Telecommunications, Pharma & Life Sciences, Law & Compliance, Construction & Architecture, Landscaping. Yverdon-les-Bains.",
   openGraph: { siteName: "TalentFlux", locale: "en_CH", type: "website" },
   robots: { index: true, follow: true },
 };
