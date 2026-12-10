@@ -39,7 +39,7 @@ const VERTICALS = [
     candidature: "/candidature/it",
     pitch: "Dev, DevOps, Data, Cloud, Sécurité",
     detail: "Full-stack, architectes cloud, ingénieurs ML, RSSI — profils tech pris d'assaut par les scale-ups et grands groupes suisses.",
-    stats: [["200+","profils IT placés"],["48h","délai moyen"],["CDI & Freelance","tous contrats"]],
+    stats: [["55","profils IT placés"],["48h","délai moyen"],["CDI & Freelance","tous contrats"]],
     metiers: ["Développeur Full-Stack","DevOps / SRE","Data Engineer","Cloud Architect","Tech Lead","RSSI / Cybersécurité"],
   },
   {
@@ -175,7 +175,7 @@ const VERTICALS_EN = [
   { key:"it",          icon:Terminal,     label:"IT & Digital",           tag:"Tech",         accent:"#38BDF8", accentD:"#2563EB", grad:"linear-gradient(135deg,#2563EB,#0EA5E9,#38BDF8)", bg:"rgba(14,165,233,.06)", border:"rgba(56,189,248,.25)", path:"/en/it", candidature:"/candidature/it",
     pitch:"Dev, DevOps, Data, Cloud, Security",
     detail:"Full-stack, cloud architects, ML engineers, CISOs — tech profiles in high demand from Swiss scale-ups and large groups.",
-    stats:[["200+","IT profiles placed"],["48h","average lead time"],["Permanent & Freelance","all contracts"]],
+    stats:[["55","IT profiles placed"],["48h","average lead time"],["Permanent & Freelance","all contracts"]],
     metiers:["Full-Stack Developer","DevOps / SRE","Data Engineer","Cloud Architect","Tech Lead","CISO / Cybersecurity"] },
   { key:"finance",     icon:Landmark,     label:"Finance & Control",       tag:"Finance",      accent:"#D4AF5A", accentD:"#B4913C", grad:"linear-gradient(135deg,#B4913C,#D4AF5A,#E8C97A)", bg:"rgba(212,175,90,.06)", border:"rgba(212,175,90,.25)", path:"/en/finance", candidature:"/candidature/finance",
     pitch:"CFO, Management Control, Audit, AR, Treasury",
