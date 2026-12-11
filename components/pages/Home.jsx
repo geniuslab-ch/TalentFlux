@@ -22,7 +22,7 @@ const useInView = (t = 0.12) => {
   return [ref, v];
 };
 
-// ── 8 verticales — classées par cluster ──────────────────────
+// ── 9 verticales — classées par cluster ──────────────────────
 const VERTICALS = [
   {
     key: "it",
@@ -160,13 +160,30 @@ const VERTICALS = [
     stats: [["SIA 118","& OTConst"],["48h","premiers profils"],["Minergie","& CECB"]],
     metiers: ["Chef de chantier","Directeur de travaux","Architecte SIA","Ingénieur civil / structure","Ingénieur CVSE","Responsable HSE"],
   },
+  {
+    key: "immobilier",
+    icon: Building2,
+    label: "Immobilier",
+    tag: "Immobilier",
+    accent: "#F472B6",
+    accentD: "#BE185D",
+    grad: "linear-gradient(135deg,#9D174D,#DB2777,#F472B6)",
+    bg: "rgba(244,114,182,.06)",
+    border: "rgba(244,114,182,.25)",
+    path: "/immobilier",
+    candidature: "/immobilier#contact",
+    pitch: "Gérants d'immeubles, gestionnaires de bail et de PPE, comptables, courtiers",
+    detail: "Gérants d'immeubles, gestionnaires de bail et de PPE, comptables immobiliers, courtiers et responsables techniques pour régies, gérances, promoteurs et propriétaires — profils en poste, approchés directement.",
+    stats: [["Brevet","fédéral vérifié"],["48h","premiers profils"],["USPI","& APGCI"]],
+    metiers: ["Gérant·e d'immeubles","Gestionnaire de bail","Gérant·e de PPE","Comptable immobilier","Courtier·ère","Responsable technique"],
+  },
 ];
 
 // ── Clusters SEO — groupement par affinité métier ─────────────
 const CLUSTERS = [
   { key: "tech",      label: "Tech & Numérique",      color: "#38BDF8", desc: "Profils techniques & digitaux",          verticals: ["it", "telecom", "ingenierie"] },
   { key: "corporate", label: "Corporate & Compliance", color: "#D4AF5A", desc: "Finance, droit et réglementation",        verticals: ["finance", "juridique", "pharma"] },
-  { key: "terrain",   label: "Terrain & Construction", color: "#22C55E", desc: "Métiers du chantier et de l'extérieur",   verticals: ["btp", "paysagisme"] },
+  { key: "terrain",   label: "Construction & Immobilier", color: "#22C55E", desc: "Chantier, immobilier et extérieur",   verticals: ["btp", "immobilier", "paysagisme"] },
 ];
 
 // ── EN versions ───────────────────────────────────────────────
@@ -211,13 +228,81 @@ const VERTICALS_EN = [
     detail:"Senior site managers, SIA architects, civil engineers, Minergie specialists and OTConst HSE managers — profiles retained before they're even available.",
     stats:[["SIA 118","& OTConst"],["48h","first profiles"],["Minergie","& CECB"]],
     metiers:["Site Manager","Works Director","SIA Architect","Civil / Structural Engineer","HVAC Engineer","HSE Manager"] },
+  { key:"immobilier", icon:Building2, label:"Real Estate", tag:"Real estate", accent:"#F472B6", accentD:"#BE185D", grad:"linear-gradient(135deg,#9D174D,#DB2777,#F472B6)", bg:"rgba(244,114,182,.06)", border:"rgba(244,114,182,.25)", path:"/en/real-estate", candidature:"/en/real-estate#contact",
+    pitch:"Property managers, lease and condominium administrators, accountants, brokers",
+    detail:"Property managers, lease and condominium administrators, property accountants, brokers and technical managers for agencies, developers and owners — professionals in post, approached directly.",
+    stats:[["Federal","diploma verified"],["48h","first profiles"],["USPI","& APGCI"]],
+    metiers:["Property Manager","Lease Administrator","Condominium Manager","Property Accountant","Real-Estate Broker","Technical Manager"] },
 ];
 
 const CLUSTERS_EN = [
   { key: "tech",      label: "Tech & Digital",         color: "#38BDF8", desc: "Technical & digital profiles",          verticals: ["it", "telecom", "ingenierie"] },
   { key: "corporate", label: "Corporate & Compliance",  color: "#D4AF5A", desc: "Finance, law and regulation",           verticals: ["finance", "juridique", "pharma"] },
-  { key: "terrain",   label: "Field & Construction",    color: "#22C55E", desc: "Site and outdoor trades",               verticals: ["btp", "paysagisme"] },
+  { key: "terrain",   label: "Construction & Real Estate", color: "#22C55E", desc: "Site, property and outdoor trades",   verticals: ["btp", "immobilier", "paysagisme"] },
 ];
+
+// ── Slider d'un groupe de verticales ─────────────────────────
+const ClusterSlider = ({ cluster, items, isMobile, lang, onOpen }) => {
+  const trackRef = useRef(null);
+  const [idx, setIdx] = useState(0);
+  const step = () => {
+    const t = trackRef.current;
+    const c = t && t.querySelector("[data-slide]");
+    return (c ? c.offsetWidth : 300) + 16;
+  };
+  const slide = dir => { const t = trackRef.current; if (t) t.scrollBy({ left: dir * step(), behavior: "smooth" }); };
+  const onScroll = () => { const t = trackRef.current; if (t) setIdx(Math.min(items.length - 1, Math.round(t.scrollLeft / step()))); };
+  const cardW = isMobile ? "78%" : items.length <= 3 ? "calc((100% - 32px) / 3)" : "300px";
+  return (
+    <div style={{ marginBottom: isMobile ? 34 : 44 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 14 }}>
+        <div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div style={{ width: 3, height: 18, borderRadius: 2, background: cluster.color, flexShrink: 0 }} />
+            <h3 style={{ color: cluster.color, fontSize: ".78rem", fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", margin: 0 }}>{cluster.label}</h3>
+          </div>
+          <div style={{ color: "#475569", fontSize: ".78rem", marginLeft: 11, marginTop: 2 }}>{cluster.desc}</div>
+        </div>
+        {!isMobile && items.length > 3 && (
+          <div style={{ display: "flex", gap: 8 }}>
+            {[-1, 1].map(d => (
+              <button key={d} onClick={() => slide(d)} aria-label={d < 0 ? (lang === "en" ? "Previous" : "Précédent") : (lang === "en" ? "Next" : "Suivant")}
+                style={{ width: 40, height: 40, borderRadius: "50%", border: "1px solid rgba(255,255,255,.14)", background: "rgba(10,16,30,.92)", color: "#E2E8F0", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <ArrowRight size={16} style={{ transform: d < 0 ? "rotate(180deg)" : "none" }} />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <div ref={trackRef} className="vs-track" onScroll={onScroll}
+        style={{ display: "flex", gap: 16, overflowX: "auto", scrollSnapType: "x mandatory", padding: "6px 2px 14px", WebkitOverflowScrolling: "touch" }}>
+        {items.map(v => {
+          const Icon = v.icon;
+          return (
+            <button key={v.key} data-slide onClick={() => onOpen(v.key)} aria-haspopup="dialog"
+              style={{ flex: `0 0 ${cardW}`, maxWidth: isMobile ? 300 : "none", minWidth: 0, scrollSnapAlign: "start", textAlign: "left", cursor: "pointer", display: "flex", flexDirection: "column", gap: 14, padding: 24, borderRadius: 22, background: `linear-gradient(160deg,${v.bg.replace(".06",".14")},rgba(255,255,255,.02))`, border: `1px solid ${v.border}`, fontFamily: "'DM Sans',sans-serif", transition: "transform .25s, box-shadow .25s", minHeight: 250 }}
+              onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-4px)"; e.currentTarget.style.boxShadow = `0 12px 40px ${v.accent}25`; }}
+              onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "none"; }}>
+              <div style={{ width: 48, height: 48, borderRadius: 14, background: `${v.accent}20`, border: `1px solid ${v.accent}40`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <Icon size={22} style={{ color: v.accent }} strokeWidth={1.5} />
+              </div>
+              <div style={{ fontFamily: "'Sora',sans-serif", fontWeight: 800, fontSize: "1.15rem", color: "#F1F5F9", lineHeight: 1.25 }}>{v.label}</div>
+              <div style={{ color: "#94A3B8", fontSize: ".85rem", lineHeight: 1.55, flex: 1 }}>{v.pitch}</div>
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 6, color: v.accent, fontWeight: 700, fontSize: ".82rem" }}>
+                {lang === "en" ? "See details" : "Voir le détail"} <ArrowRight size={14} />
+              </div>
+            </button>
+          );
+        })}
+      </div>
+      {items.length > 1 && (isMobile || items.length > 3) && (
+        <div aria-hidden="true" style={{ display: "flex", justifyContent: "center", gap: 8, marginTop: 2 }}>
+          {items.map((v, i) => <span key={v.key} style={{ width: i === idx ? 22 : 8, height: 8, borderRadius: 8, background: i === idx ? cluster.color : "rgba(255,255,255,.15)", transition: "all .25s" }} />)}
+        </div>
+      )}
+    </div>
+  );
+};
 
 // ── Panneau détail (sans hooks) ──────────────────────────────
 const VerticalPanel = ({ v, isMobile, lang }) => {
@@ -312,23 +397,8 @@ export default function Home() {
   const verticals = lang === "en" ? VERTICALS_EN : VERTICALS;
   const clusters = lang === "en" ? CLUSTERS_EN : CLUSTERS;
   const active = verticals.find(v => v.key === activeTab);
-  const orderedVerticals = clusters.flatMap(c => verticals.filter(v => c.verticals.includes(v.key)));
-  const trackRef = useRef(null);
   const [openKey, setOpenKey] = useState(null);
-  const [slideIdx, setSlideIdx] = useState(0);
   const openV = openKey ? verticals.find(v => v.key === openKey) : null;
-  const slide = dir => {
-    const t = trackRef.current; if (!t) return;
-    const card = t.querySelector("[data-slide]");
-    const step = (card ? card.offsetWidth : 300) + 16;
-    t.scrollBy({ left: dir * step * (isMobile ? 1 : 2), behavior: "smooth" });
-  };
-  const onTrackScroll = () => {
-    const t = trackRef.current; if (!t) return;
-    const card = t.querySelector("[data-slide]");
-    const step = (card ? card.offsetWidth : 300) + 16;
-    setSlideIdx(Math.min(orderedVerticals.length - 1, Math.round(t.scrollLeft / step)));
-  };
   useEffect(() => {
     if (!openKey) return;
     const onKey = e => { if (e.key === "Escape") setOpenKey(null); };
@@ -417,7 +487,7 @@ export default function Home() {
           <div style={{ position: "absolute", left: "3%", top: "38%", background: "rgba(8,18,40,.95)", border: "1px solid rgba(56,189,248,.2)", borderRadius: 14, padding: "11px 16px", animation: "float 5s ease-in-out infinite", pointerEvents: "none", zIndex: 1 }}>
             <div style={{ color: "#334155", fontSize: ".6rem", fontWeight: 700, textTransform: "uppercase", marginBottom: 4 }}>{lang === "en" ? "Active network" : "Réseau actif"}</div>
             <div style={{ color: "#F1F5F9", fontSize: ".8rem", fontWeight: 600, display: "flex", alignItems: "center", gap: 7 }}>
-              <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#22C55E", boxShadow: "0 0 6px #22C55E", display: "inline-block" }} /> {lang === "en" ? "8 sectors · Switzerland" : "8 secteurs · Suisse"}
+              <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#22C55E", boxShadow: "0 0 6px #22C55E", display: "inline-block" }} /> {lang === "en" ? "9 sectors · Switzerland" : "8 secteurs · Suisse"}
             </div>
           </div>
           <div style={{ position: "absolute", right: "3%", top: "42%", background: "rgba(8,18,40,.95)", border: "1px solid rgba(212,175,90,.2)", borderRadius: 14, padding: "11px 16px", animation: "float 5s ease-in-out infinite 1.6s", pointerEvents: "none", zIndex: 1 }}>
@@ -446,8 +516,8 @@ export default function Home() {
           {/* Description SEO */}
           <p style={{ color: "#94A3B8", fontSize: "clamp(.92rem,2vw,1.05rem)", lineHeight: 1.85, maxWidth: 620, margin: "0 auto 40px" }}>
             {lang === "en"
-              ? "TalentFlux places rare profiles in Switzerland across 8 sectors: IT & Digital, Finance, Engineering, Telecommunications, Pharma & Life Sciences, Law & Compliance, Construction & Architecture and Landscaping. Data-driven matching, expert verification, 3-month guarantee."
-              : "TalentFlux place les profils rares en Suisse dans 8 secteurs : IT & Digital, Finance, Ingénierie, Télécommunications, Pharma & Life Sciences, Droit & Compliance, BTP & Architecture et Paysagisme. Matching data-driven, vérification expert, garantie 3 mois."}
+              ? "TalentFlux places rare profiles in Switzerland across 9 sectors: IT & Digital, Finance, Engineering, Telecommunications, Pharma & Life Sciences, Law & Compliance, Construction & Architecture, Real Estate and Landscaping. Data-driven matching, expert verification, 3-month guarantee."
+              : "TalentFlux place les profils rares en Suisse dans 9 secteurs : IT & Digital, Finance, Ingénierie, Télécommunications, Pharma & Life Sciences, Droit & Compliance, BTP & Architecture, Immobilier et Paysagisme. Matching data-driven, vérification expert, garantie 3 mois."}
           </p>
 
           {/* CTAs */}
@@ -464,12 +534,12 @@ export default function Home() {
             </button>
           </div>
 
-          {/* Les 8 verticales — visibles dès l'accueil */}
-          <nav aria-label={lang === "en" ? "Our 8 sectors" : "Nos 8 secteurs"} style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2,minmax(0,1fr))" : "repeat(4,minmax(0,1fr))", gap: isMobile ? 8 : 12, marginBottom: 44, textAlign: "left" }}>
-            {verticals.map(v => {
+          {/* Les 9 verticales — visibles dès l'accueil */}
+          <nav aria-label={lang === "en" ? "Our 9 sectors" : "Nos 9 secteurs"} style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2,minmax(0,1fr))" : "repeat(3,minmax(0,1fr))", gap: isMobile ? 8 : 12, marginBottom: 44, textAlign: "left" }}>
+            {verticals.map((v, i) => {
               const Icon = v.icon;
               return (
-                <Link key={v.key} href={v.path} style={{ display: "flex", alignItems: "center", gap: 10, padding: isMobile ? "11px 10px" : "13px 16px", minHeight: 48, borderRadius: 14, background: v.bg, border: `1px solid ${v.border}`, textDecoration: "none", minWidth: 0 }}>
+                <Link key={v.key} href={v.path} style={{ gridColumn: isMobile && i === verticals.length - 1 && verticals.length % 2 === 1 ? "1 / -1" : undefined, display: "flex", alignItems: "center", gap: 10, padding: isMobile ? "11px 10px" : "13px 16px", minHeight: 48, borderRadius: 14, background: v.bg, border: `1px solid ${v.border}`, textDecoration: "none", minWidth: 0 }}>
                   <Icon size={isMobile ? 15 : 18} style={{ color: v.accent, flexShrink: 0 }} strokeWidth={1.6} />
                   <span lang={lang} style={{ color: "#CBD5E1", fontSize: isMobile ? ".72rem" : ".84rem", fontWeight: 600, lineHeight: 1.25, minWidth: 0, hyphens: "auto", WebkitHyphens: "auto" }}>{v.label}</span>
                 </Link>
@@ -479,7 +549,7 @@ export default function Home() {
 
           {/* Chiffres clés */}
           <div style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2,1fr)" : "repeat(4,1fr)", gap: isMobile ? 20 : 36, paddingTop: 36, borderTop: "1px solid rgba(255,255,255,.06)" }}>
-            {(lang === "en" ? [["8","Specialised sectors"],["100%","Success-based"],["3 months","Replacement guarantee"],["CH","French & German speaking"]] : [["8","Secteurs spécialisés"],["100%","Au succès"],["3 mois","Garantie remplacement"],["CH","Suisse romande & alémanique"]]).map(([v, l], i) => (
+            {(lang === "en" ? [["9","Specialised sectors"],["100%","Success-based"],["3 months","Replacement guarantee"],["CH","French & German speaking"]] : [["9","Secteurs spécialisés"],["100%","Au succès"],["3 mois","Garantie remplacement"],["CH","Suisse romande & alémanique"]]).map(([v, l], i) => (
               <StatCard key={i} value={v} label={l} delay={i * 100} />
             ))}
           </div>
@@ -493,7 +563,7 @@ export default function Home() {
       <section id="verticales" style={{ padding: isMobile ? "64px 1.4rem" : "100px 2rem", background: "rgba(6,10,20,.6)", borderTop: "1px solid rgba(255,255,255,.06)" }}>
         <div style={{ maxWidth: 1120, margin: "0 auto" }}>
           <div style={{ textAlign: "center", marginBottom: 52 }}>
-            <div style={{ color: "#38BDF8", fontSize: ".72rem", fontWeight: 700, letterSpacing: ".18em", textTransform: "uppercase", marginBottom: 14 }}>✦ {lang === "en" ? "Our 8 verticals" : "Nos 8 verticales"}</div>
+            <div style={{ color: "#38BDF8", fontSize: ".72rem", fontWeight: 700, letterSpacing: ".18em", textTransform: "uppercase", marginBottom: 14 }}>✦ {lang === "en" ? "Our 9 verticals" : "Nos 9 verticales"}</div>
             <h2 style={{ fontFamily: "'Sora',sans-serif", fontSize: "clamp(1.7rem,4vw,2.8rem)", fontWeight: 800, lineHeight: 1.2, color: "#F1F5F9", marginBottom: 14 }}>
               {lang === "en" ? <>An expert recruiter<br />in every sector</> : <>Un recruteur expert<br />dans chaque secteur</>}
             </h2>
@@ -503,40 +573,9 @@ export default function Home() {
           </div>
 
           <style>{`.vs-track{scrollbar-width:none;-ms-overflow-style:none}.vs-track::-webkit-scrollbar{display:none}`}</style>
-          <div style={{ position: "relative" }}>
-            {!isMobile && [-1, 1].map(d => (
-              <button key={d} onClick={() => slide(d)} aria-label={d < 0 ? (lang === "en" ? "Previous" : "Précédent") : (lang === "en" ? "Next" : "Suivant")}
-                style={{ position: "absolute", top: "50%", [d < 0 ? "left" : "right"]: -22, transform: "translateY(-50%)", zIndex: 2, width: 44, height: 44, borderRadius: "50%", border: "1px solid rgba(255,255,255,.14)", background: "rgba(10,16,30,.92)", color: "#E2E8F0", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <ArrowRight size={18} style={{ transform: d < 0 ? "rotate(180deg)" : "none" }} />
-              </button>
-            ))}
-            <div ref={trackRef} className="vs-track" onScroll={onTrackScroll}
-              style={{ display: "flex", gap: 16, overflowX: "auto", scrollSnapType: "x mandatory", padding: "6px 2px 18px", WebkitOverflowScrolling: "touch" }}>
-              {orderedVerticals.map(v => {
-                const Icon = v.icon;
-                return (
-                  <button key={v.key} data-slide onClick={() => setOpenKey(v.key)} aria-haspopup="dialog"
-                    style={{ flex: `0 0 ${isMobile ? "78%" : "300px"}`, maxWidth: isMobile ? 300 : "none", scrollSnapAlign: "start", textAlign: "left", cursor: "pointer", display: "flex", flexDirection: "column", gap: 14, padding: 24, borderRadius: 22, background: `linear-gradient(160deg,${v.bg.replace(".06",".14")},rgba(255,255,255,.02))`, border: `1px solid ${v.border}`, fontFamily: "'DM Sans',sans-serif", transition: "transform .25s, box-shadow .25s", minHeight: 260 }}
-                    onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-4px)"; e.currentTarget.style.boxShadow = `0 12px 40px ${v.accent}25`; }}
-                    onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "none"; }}>
-                    <div style={{ width: 48, height: 48, borderRadius: 14, background: `${v.accent}20`, border: `1px solid ${v.accent}40`, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                      <Icon size={22} style={{ color: v.accent }} strokeWidth={1.5} />
-                    </div>
-                    <div style={{ fontFamily: "'Sora',sans-serif", fontWeight: 800, fontSize: "1.15rem", color: "#F1F5F9", lineHeight: 1.25 }}>{v.label}</div>
-                    <div style={{ color: "#94A3B8", fontSize: ".85rem", lineHeight: 1.55, flex: 1 }}>{v.pitch}</div>
-                    <div style={{ display: "inline-flex", alignItems: "center", gap: 6, color: v.accent, fontWeight: 700, fontSize: ".82rem" }}>
-                      {lang === "en" ? "See details" : "Voir le détail"} <ArrowRight size={14} />
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <div role="tablist" aria-hidden="true" style={{ display: "flex", justifyContent: "center", gap: 8, marginTop: 4 }}>
-            {orderedVerticals.map((v, i) => (
-              <span key={v.key} style={{ width: i === slideIdx ? 22 : 8, height: 8, borderRadius: 8, background: i === slideIdx ? "#38BDF8" : "rgba(255,255,255,.15)", transition: "all .25s" }} />
-            ))}
-          </div>
+          {clusters.map(c => (
+            <ClusterSlider key={c.key} cluster={c} items={c.verticals.map(k => verticals.find(v => v.key === k)).filter(Boolean)} isMobile={isMobile} lang={lang} onOpen={setOpenKey} />
+          ))}
 
           {/* Pop-up détail */}
           {openV && (
@@ -565,8 +604,8 @@ export default function Home() {
             </h2>
             <p style={{ color: "#94A3B8", fontSize: ".95rem", lineHeight: 1.75, maxWidth: 560 }}>
               {lang === "en"
-                ? "Internships, first permanent roles and graduate programmes in all 8 sectors. Free for candidates; employers and schools welcome."
-                : "Stages, premiers CDI et programmes de relève dans les 8 secteurs. Gratuit pour les candidat·es ; entreprises et écoles bienvenues."}
+                ? "Internships, first permanent roles and graduate programmes in all 9 sectors. Free for candidates; employers and schools welcome."
+                : "Stages, premiers CDI et programmes de relève dans les 9 secteurs. Gratuit pour les candidat·es ; entreprises et écoles bienvenues."}
             </p>
           </div>
           <Link href={lang === "en" ? "/en/graduates" : "/etudiants"} style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 9, padding: "14px 26px", minHeight: 48, borderRadius: 14, background: "linear-gradient(135deg,#0D9488,#14B8A6,#2DD4BF)", color: "#04141A", fontWeight: 700, fontSize: ".95rem", textDecoration: "none", boxShadow: "0 0 28px rgba(20,184,166,.28)" }}>

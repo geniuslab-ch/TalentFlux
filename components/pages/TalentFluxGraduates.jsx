@@ -6,12 +6,12 @@ import Link from "next/link";
 import { useLang } from "@/contexts/LangContext";
 import { supabase } from "@/lib/supabase";
 import {
-  ArrowRight, CheckCircle, GraduationCap, School, Target, FileText,
+  ArrowRight, CheckCircle, GraduationCap, Building2, School, Target, FileText,
   MessageSquare, Handshake, Terminal, Landmark, Cpu, Leaf, Signal, FlaskConical,
   Scale, HardHat, Lock,
 } from "lucide-react";
 
-// ── Filières → 8 verticales ───────────────────────────────────
+// ── Filières → 9 verticales ───────────────────────────────────
 const TRACKS = {
   fr: [
     { icon: Terminal,     c: "#38BDF8", label: "IT & Digital",           path: "/it",          fields: "Informatique, data, cybersécurité (HES, EPF, universités)" },
@@ -21,6 +21,7 @@ const TRACKS = {
     { icon: FlaskConical, c: "#C026D3", label: "Pharma & Life Sciences", path: "/pharma",      fields: "Pharmacie, biologie, chimie, biotechnologie" },
     { icon: Scale,        c: "#748FFC", label: "Droit & Compliance",     path: "/juridique",   fields: "Master en droit, stage d'avocat, compliance" },
     { icon: HardHat,      c: "#FB923C", label: "BTP & Architecture",     path: "/btp",         fields: "Architecture, génie civil, direction de travaux" },
+    { icon: Building2,    c: "#F472B6", label: "Immobilier",             path: "/immobilier",  fields: "Brevets immobiliers (USPI, APGCI), gestion, courtage, comptabilité" },
     { icon: Leaf,         c: "#22C55E", label: "Paysagisme",             path: "/paysagisme",  fields: "Architecture du paysage, CFC, brevets, arboriculture" },
   ],
   en: [
@@ -31,6 +32,7 @@ const TRACKS = {
     { icon: FlaskConical, c: "#C026D3", label: "Pharma & Life Sciences",    path: "/en/pharma",     fields: "Pharmacy, biology, chemistry, biotechnology" },
     { icon: Scale,        c: "#748FFC", label: "Law & Compliance",          path: "/en/juridique",  fields: "Master in law, bar traineeship, compliance" },
     { icon: HardHat,      c: "#FB923C", label: "Construction & Architecture", path: "/en/btp",      fields: "Architecture, civil engineering, site management" },
+    { icon: Building2,    c: "#F472B6", label: "Real Estate",               path: "/en/real-estate", fields: "Real-estate diplomas (USPI, APGCI), management, brokerage, accounting" },
     { icon: Leaf,         c: "#22C55E", label: "Landscaping",               path: "/en/paysagisme", fields: "Landscape architecture, CFC, certificates, arboriculture" },
   ],
 };
@@ -43,9 +45,9 @@ const T = {
     badge: "Étudiants & jeunes diplômés",
     h1a: "Du diplôme au premier poste,",
     h1b: "sans candidature perdue.",
-    lead: "TalentFlux met en relation les étudiants et jeunes diplômés de Suisse romande avec des employeurs sélectionnés dans 8 secteurs : stages, premiers CDI, programmes de relève.",
+    lead: "TalentFlux met en relation les étudiants et jeunes diplômés de Suisse romande avec des employeurs sélectionnés dans 9 secteurs : stages, premiers CDI, programmes de relève.",
     ctaA: "Je suis étudiant·e / diplômé·e", ctaB: "Je recrute des jeunes talents",
-    facts: [["0 CHF", "pour les candidat·es"], ["8", "secteurs spécialisés"], ["Suisse romande", "& alémanique"]],
+    facts: [["0 CHF", "pour les candidat·es"], ["9", "secteurs spécialisés"], ["Suisse romande", "& alémanique"]],
     studTag: "Pour les étudiants et diplômés",
     studH: "Un recruteur qui connaît votre filière",
     studP: "Pas de portail anonyme : un interlocuteur humain, spécialisé dans votre secteur, qui présente votre profil aux bons employeurs.",
@@ -55,7 +57,7 @@ const T = {
       { icon: MessageSquare, t: "Préparation aux entretiens", d: "Vous savez ce que l'employeur attend, quoi demander et comment aborder la question du salaire." },
       { icon: Lock, t: "Confidentialité", d: "Votre dossier n'est transmis qu'avec votre accord, poste par poste. Conforme LPD suisse et RGPD." },
     ],
-    tracksTag: "Nos 8 secteurs", tracksH: "Quelle que soit votre filière",
+    tracksTag: "Nos 9 secteurs", tracksH: "Quelle que soit votre filière",
     tracksP: "Chaque secteur a son propre recruteur spécialisé. Choisissez le vôtre.",
     compTag: "Pour les entreprises", compH: "Recrutez la relève avant vos concurrents",
     compP: "Les jeunes diplômés les plus recherchés trouvent un poste avant la fin de leurs études. Nous vous aidons à les rencontrer à temps.",
@@ -95,9 +97,9 @@ const T = {
     badge: "Students & recent graduates",
     h1a: "From degree to first job,",
     h1b: "without a lost application.",
-    lead: "TalentFlux connects students and recent graduates in French-speaking Switzerland with selected employers across 8 sectors: internships, first permanent roles, graduate programmes.",
+    lead: "TalentFlux connects students and recent graduates in French-speaking Switzerland with selected employers across 9 sectors: internships, first permanent roles, graduate programmes.",
     ctaA: "I'm a student / graduate", ctaB: "I hire young talent",
-    facts: [["CHF 0", "for candidates"], ["8", "specialised sectors"], ["French & German", "speaking Switzerland"]],
+    facts: [["CHF 0", "for candidates"], ["9", "specialised sectors"], ["French & German", "speaking Switzerland"]],
     studTag: "For students and graduates",
     studH: "A recruiter who knows your field",
     studP: "No anonymous portal: a human contact, specialised in your sector, who presents your profile to the right employers.",
@@ -107,7 +109,7 @@ const T = {
       { icon: MessageSquare, t: "Interview preparation", d: "Know what the employer expects, what to ask and how to approach the salary question." },
       { icon: Lock, t: "Confidentiality", d: "Your file is only forwarded with your consent, role by role. Swiss nFADP and GDPR compliant." },
     ],
-    tracksTag: "Our 8 sectors", tracksH: "Whatever your field",
+    tracksTag: "Our 9 sectors", tracksH: "Whatever your field",
     tracksP: "Each sector has its own specialised recruiter. Pick yours.",
     compTag: "For employers", compH: "Hire the next generation before your competitors",
     compP: "The most sought-after graduates find a job before they finish their studies. We help you meet them in time.",
@@ -364,7 +366,7 @@ export default function TalentFluxGraduates() {
               <h2 className="gr-h2">{t.tracksH}</h2>
               <p className="gr-lead">{t.tracksP}</p>
             </div>
-            <div className="gr-grid c4">
+            <div className="gr-grid c3">
               {tracks.map(({ icon: Icon, c, label, path, fields }) => (
                 <Link key={path} href={path} className="gr-track">
                   <div className="gr-ico" style={{ background: `${c}18`, border: `1px solid ${c}40` }}><Icon size={18} color={c} strokeWidth={1.6} /></div>
