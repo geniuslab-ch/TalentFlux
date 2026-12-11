@@ -1,4 +1,5 @@
 "use client";
+import InlineStyle from "@/components/InlineStyle";
 import { useState, useEffect } from "react";
 import { Shield, Lock, Eye, Database, Mail, Phone, ArrowLeft, ChevronDown, ChevronUp } from "lucide-react";
 
@@ -61,7 +62,7 @@ export default function Privacy() {
 
   return (
     <div style={{ background: "#0B0F1A", minHeight: "100vh", fontFamily: "'DM Sans', sans-serif", color: "#fff" }}>
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=Sora:wght@700;800&family=DM+Sans:wght@400;500;600&display=swap');`}</style>
+      <InlineStyle>{`@import url('https://fonts.googleapis.com/css2?family=Sora:wght@700;800&family=DM+Sans:wght@400;500;600&display=swap');`}</InlineStyle>
 
       {/* NAV */}
       <nav style={{

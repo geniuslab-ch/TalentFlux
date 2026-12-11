@@ -1,4 +1,5 @@
 "use client";
+import InlineStyle from "@/components/InlineStyle";
 import { useLang } from "@/contexts/LangContext";
 import { useMobile } from "@/utils/responsive";
 import { useState, useEffect, useRef } from "react";
@@ -301,7 +302,7 @@ export default function TalentFluxEngineering() {
 
   return (
     <div style={{ background: E.bg, color: E.text, fontFamily: "'DM Sans', sans-serif", overflowX: "hidden" }}>
-      <style>{`
+      <InlineStyle>{`
         @import url('https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=DM+Sans:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap');
         * { box-sizing: border-box; margin: 0; padding: 0; }
         html { scroll-behavior: smooth; }
@@ -358,7 +359,7 @@ export default function TalentFluxEngineering() {
           .dot-grid { background-size: 20px 20px; }
           .line-grid { background-size: 32px 32px; }
         }
-      `}</style>
+      `}</InlineStyle>
 
       {/* ── NAV ── */}
       <nav style={{

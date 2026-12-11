@@ -1,6 +1,7 @@
 "use client";
 // Page « Étudiants & jeunes diplômés » — FR (/etudiants) et EN (/en/graduates)
 // Mise en page 100 % CSS (media queries) : pas de saut de layout au chargement mobile.
+import InlineStyle from "@/components/InlineStyle";
 import { useState } from "react";
 import Link from "next/link";
 import { useLang } from "@/contexts/LangContext";
@@ -306,7 +307,7 @@ export default function TalentFluxGraduates() {
 
   return (
     <div className="gr">
-      <style>{CSS}</style>
+      <InlineStyle>{CSS}</InlineStyle>
 
       <header className="gr-nav">
         <div className="gr-wrap gr-nav-in">

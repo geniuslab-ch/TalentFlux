@@ -1,4 +1,5 @@
 "use client";
+import InlineStyle from "@/components/InlineStyle";
 import { useState, useEffect } from "react";
 import { FileText, AlertCircle, Scale, Briefcase, Globe, ArrowLeft, ChevronDown, ChevronUp } from "lucide-react";
 
@@ -66,7 +67,7 @@ export default function CGU() {
 
   return (
     <div style={{ background: "#0B0F1A", minHeight: "100vh", fontFamily: "'DM Sans', sans-serif", color: "#fff" }}>
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=Sora:wght@700;800&family=DM+Sans:wght@400;500;600&display=swap');`}</style>
+      <InlineStyle>{`@import url('https://fonts.googleapis.com/css2?family=Sora:wght@700;800&family=DM+Sans:wght@400;500;600&display=swap');`}</InlineStyle>
 
       <nav style={{
         position: "fixed", top: 0, left: 0, right: 0, zIndex: 100, padding: "0 2rem", height: 70,

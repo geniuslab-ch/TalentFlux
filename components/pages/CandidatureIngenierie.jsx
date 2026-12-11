@@ -1,4 +1,5 @@
 "use client";
+import InlineStyle from "@/components/InlineStyle";
 import { useMobile } from "@/utils/responsive";
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -33,7 +34,7 @@ export default function CandidatureIngenierie() {
 
   return (
     <div style={{ background: "#080D1A", minHeight: "100vh", fontFamily: "'DM Sans', sans-serif", color: "#F1F5F9" }}>
-      <style>{`
+      <InlineStyle>{`
         @import url('https://fonts.googleapis.com/css2?family=Sora:wght@700;800&family=DM+Sans:wght@400;500;600&family=DM+Mono:wght@400&display=swap');
         * { box-sizing: border-box; margin: 0; padding: 0; }
         html { scroll-behavior: smooth; }
@@ -43,7 +44,7 @@ export default function CandidatureIngenierie() {
           background-image: radial-gradient(rgba(59,130,246,0.18) 1px, transparent 1px);
           background-size: 26px 26px;
         }
-      `}</style>
+      `}</InlineStyle>
 
       {/* NAV */}
       <nav style={{

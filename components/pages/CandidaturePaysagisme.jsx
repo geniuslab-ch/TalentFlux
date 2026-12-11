@@ -1,4 +1,5 @@
 "use client";
+import InlineStyle from "@/components/InlineStyle";
 import { useMobile } from "@/utils/responsive";
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -25,13 +26,13 @@ export default function CandidaturePaysagisme() {
 
   return (
     <div style={{ background:"#080F0A", minHeight:"100vh", fontFamily:"'DM Sans',sans-serif", color:"#F0F7F2" }}>
-      <style>{`
+      <InlineStyle>{`
         @import url('https://fonts.googleapis.com/css2?family=Sora:wght@700;800&family=DM+Sans:wght@400;500;600&display=swap');
         *{box-sizing:border-box;margin:0;padding:0;} html{scroll-behavior:smooth;}
         ::selection{background:rgba(34,197,94,0.25);color:#fff;}
         input::placeholder,textarea::placeholder{color:#2D4A37;}
         .pay-grid{background-image:linear-gradient(rgba(22,163,74,.03)1px,transparent 1px),linear-gradient(90deg,rgba(22,163,74,.03)1px,transparent 1px);background-size:52px 52px;}
-      `}</style>
+      `}</InlineStyle>
 
       <nav style={{ position:"fixed", top:0, left:0, right:0, zIndex:100, padding:"0 2rem", height:68, background:scrolled?"rgba(8,15,10,0.95)":"transparent", backdropFilter:scrolled?"blur(20px)":"none", borderBottom:scrolled?"1px solid rgba(255,255,255,0.06)":"none", transition:"all .3s", display:"flex", alignItems:"center", justifyContent:"space-between" }}>
         <Link href="/paysagisme" style={{ display:"flex", alignItems:"center", gap:8, textDecoration:"none", color:"#94A89A", transition:"color .2s" }} onMouseEnter={e=>e.currentTarget.style.color="#F0F7F2"} onMouseLeave={e=>e.currentTarget.style.color="#94A89A"}>

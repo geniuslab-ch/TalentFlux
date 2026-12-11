@@ -1,4 +1,5 @@
 "use client";
+import InlineStyle from "@/components/InlineStyle";
 import { useLang } from "@/contexts/LangContext";
 import { useState, useEffect, useRef } from "react";
 import { useMobile } from "@/utils/responsive";
@@ -303,7 +304,7 @@ export default function TalentFluxIT() {
   const hero = heroContent[isCandidate ? "candidate" : "company"];
   return (
     <div style={{ background: "#0B0F1A", color: "#F1F5F9", fontFamily: "'DM Sans',sans-serif", overflowX: "hidden" }}>
-      <style>{`
+      <InlineStyle>{`
         @import url('https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=DM+Sans:wght@400;500;600&display=swap');
         * { box-sizing: border-box; margin: 0; padding: 0; }
         html { scroll-behavior: smooth; }
@@ -326,7 +327,7 @@ export default function TalentFluxIT() {
         }
         .animate-float { animation: float 5s ease-in-out infinite; }
         .pill-transition { transition: transform .45s cubic-bezier(.34,1.56,.64,1), width .25s ease; }
-      `}</style>
+      `}</InlineStyle>
 
       {/* NAV */}
       <nav style={{

@@ -1,4 +1,5 @@
 "use client";
+import InlineStyle from "@/components/InlineStyle";
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { ArrowLeft, FlaskConical, CheckCircle, Clock, Microscope } from "lucide-react";
@@ -29,13 +30,13 @@ export default function CandidaturePharma() {
 
   return (
     <div style={{ background: "#070408", minHeight: "100vh", fontFamily: "'DM Sans', sans-serif", color: "#FAF0FF" }}>
-      <style>{`
+      <InlineStyle>{`
         @import url('https://fonts.googleapis.com/css2?family=Sora:wght@700;800&family=DM+Sans:wght@400;500;600&display=swap');
         * { box-sizing: border-box; margin: 0; padding: 0; }
         html { scroll-behavior: smooth; }
         input::placeholder, textarea::placeholder { color: #3B1A4A; }
         .pharma-bg { background-image: linear-gradient(rgba(192,38,211,.025) 1px, transparent 1px), linear-gradient(90deg, rgba(192,38,211,.025) 1px, transparent 1px); background-size: 52px 52px; }
-      `}</style>
+      `}</InlineStyle>
 
       <nav style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 100, padding: "0 2rem", height: 68, background: scrolled ? "rgba(7,4,8,0.95)" : "transparent", backdropFilter: scrolled ? "blur(20px)" : "none", borderBottom: scrolled ? "1px solid rgba(255,255,255,0.06)" : "none", transition: "all .3s", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <Link href="/pharma" style={{ display: "flex", alignItems: "center", gap: 8, textDecoration: "none", color: "#6B3A80" }} onMouseEnter={e => e.currentTarget.style.color = "#FAF0FF"} onMouseLeave={e => e.currentTarget.style.color = "#6B3A80"}>

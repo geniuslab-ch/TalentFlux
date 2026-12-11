@@ -1,4 +1,5 @@
 "use client";
+import InlineStyle from "@/components/InlineStyle";
 import { useLang } from "@/contexts/LangContext";
 import { useMobile } from "@/utils/responsive";
 import { useState, useEffect, useRef } from "react";
@@ -227,7 +228,7 @@ export default function TalentFluxJuridique() {
 
   return (
     <div style={{ background: C.bg, color: C.text, fontFamily: "'DM Sans',sans-serif", overflowX: "hidden" }}>
-      <style>{`
+      <InlineStyle>{`
         @import url('https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=DM+Sans:wght@400;500;600&display=swap');
         * { box-sizing:border-box; margin:0; padding:0; }
         html { scroll-behavior:smooth; }
@@ -244,7 +245,7 @@ export default function TalentFluxJuridique() {
         }
         input, select, textarea { font-size: 16px !important; }
         @media (min-width: 768px) { input, select, textarea { font-size: .88rem !important; } }
-      `}</style>
+      `}</InlineStyle>
 
       {/* NAV */}
       <nav style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 100, padding: "0 2rem", height: 66, background: scrolled ? "rgba(6,8,15,0.96)" : "transparent", backdropFilter: scrolled ? "blur(20px)" : "none", borderBottom: scrolled ? `1px solid ${C.border}` : "none", transition: "all .3s", display: "flex", alignItems: "center", justifyContent: "space-between" }}>

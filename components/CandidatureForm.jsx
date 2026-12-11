@@ -1,4 +1,5 @@
 "use client";
+import InlineStyle from "@/components/InlineStyle";
 import { useState, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import { Send, Upload, X, FileText, AlertCircle, CheckCircle, ChevronDown, ChevronUp } from "lucide-react";
@@ -386,7 +387,7 @@ export default function CandidatureForm({ secteur, theme, labels }) {
 
   return (
     <form onSubmit={handleSubmit} style={{ display:"flex", flexDirection:"column", gap:0 }}>
-      <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
+      <InlineStyle>{`@keyframes spin{to{transform:rotate(360deg)}}`}</InlineStyle>
 
       {/* ══════════════════════════════════════════════════
           1. IDENTITÉ

@@ -1,4 +1,5 @@
 "use client";
+import InlineStyle from "@/components/InlineStyle";
 import { useLang } from "@/contexts/LangContext";
 import { useMobile } from "@/utils/responsive";
 import { useState, useEffect, useRef } from "react";
@@ -271,7 +272,7 @@ export default function TalentFluxFinance() {
 
   return (
     <div style={{ background: C.bg, color: C.text, fontFamily: "'DM Sans', sans-serif", overflowX: "hidden", minHeight: "100vh" }}>
-      <style>{`
+      <InlineStyle>{`
         @import url('https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=DM+Sans:wght@400;500;600&display=swap');
         * { box-sizing: border-box; margin: 0; padding: 0; }
         html { scroll-behavior: smooth; }
@@ -302,7 +303,7 @@ export default function TalentFluxFinance() {
           .tf-badge-float { display: none !important; }
           .fine-grid { background-size: 32px 32px; }
         }
-      `}</style>
+      `}</InlineStyle>
 
       {/* ── NAV ── */}
       <nav style={{

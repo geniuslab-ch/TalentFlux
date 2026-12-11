@@ -1,6 +1,7 @@
 "use client";
 // Page « Métiers de l'immobilier » — FR (/immobilier) et EN (/en/real-estate)
 // Mise en page 100 % CSS (media queries), comme la page étudiants.
+import InlineStyle from "@/components/InlineStyle";
 import { useState } from "react";
 import Link from "next/link";
 import { useLang } from "@/contexts/LangContext";
@@ -282,7 +283,7 @@ export default function TalentFluxImmobilier() {
 
   return (
     <div className="im">
-      <style>{CSS}</style>
+      <InlineStyle>{CSS}</InlineStyle>
 
       <header className="im-nav">
         <div className="im-wrap im-nav-in">

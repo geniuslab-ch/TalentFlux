@@ -1,4 +1,5 @@
 "use client";
+import InlineStyle from "@/components/InlineStyle";
 import { useState, useEffect, useRef } from "react";
 import { useMobile } from "@/utils/responsive";
 import { useLang } from "@/contexts/LangContext";
@@ -427,7 +428,7 @@ export default function Home() {
 
   return (
     <div style={{ background: "#080D1A", color: "#F1F5F9", fontFamily: "'DM Sans',sans-serif", overflowX: "hidden" }}>
-      <style>{`
+      <InlineStyle>{`
         @import url('https://fonts.googleapis.com/css2?family=Sora:wght@700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap');
         * { box-sizing:border-box; margin:0; padding:0; }
         html { scroll-behavior:smooth; }
@@ -442,7 +443,7 @@ export default function Home() {
             linear-gradient(90deg, rgba(37,99,235,.028) 1px, transparent 1px);
           background-size:56px 56px;
         }
-      `}</style>
+      `}</InlineStyle>
 
       {/* ══ NAV ══════════════════════════════════════════════ */}
       <nav style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 100, padding: isMobile ? "0 1rem" : "0 2rem", height: 66, background: scrolled ? "rgba(8,13,26,0.96)" : "transparent", backdropFilter: scrolled ? "blur(20px)" : "none", borderBottom: scrolled ? "1px solid rgba(255,255,255,.06)" : "none", transition: "all .3s", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -572,7 +573,7 @@ export default function Home() {
             </p>
           </div>
 
-          <style>{`.vs-track{scrollbar-width:none;-ms-overflow-style:none}.vs-track::-webkit-scrollbar{display:none}`}</style>
+          <InlineStyle>{`.vs-track{scrollbar-width:none;-ms-overflow-style:none}.vs-track::-webkit-scrollbar{display:none}`}</InlineStyle>
           {clusters.map(c => (
             <ClusterSlider key={c.key} cluster={c} items={c.verticals.map(k => verticals.find(v => v.key === k)).filter(Boolean)} isMobile={isMobile} lang={lang} onOpen={setOpenKey} />
           ))}

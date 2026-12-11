@@ -1,4 +1,5 @@
 "use client";
+import InlineStyle from "@/components/InlineStyle";
 import { useState, useEffect, useRef } from "react";
 import { Send, Phone, Mail, MapPin, Upload, CheckCircle, ArrowLeft, Zap, X, FileText, Clock, AlertCircle } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -114,13 +115,13 @@ export default function Contact() {
 
   return (
     <div style={{ background: "#0B0F1A", minHeight: "100vh", fontFamily: "'DM Sans', sans-serif", color: "#fff" }}>
-      <style>{`
+      <InlineStyle>{`
         @import url('https://fonts.googleapis.com/css2?family=Sora:wght@700;800&family=DM+Sans:wght@400;500;600&display=swap');
         input::placeholder, textarea::placeholder { color: #334155; }
         @keyframes slide-up { from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)} }
         @keyframes spin { to{transform:rotate(360deg)} }
         @keyframes pulse { 0%,100%{opacity:.5}50%{opacity:1} }
-      `}</style>
+      `}</InlineStyle>
 
       <nav style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 100, padding: "0 2rem", height: 70, background: scrolled ? "rgba(11,15,26,0.95)" : "transparent", backdropFilter: scrolled ? "blur(20px)" : "none", borderBottom: scrolled ? "1px solid rgba(255,255,255,0.06)" : "none", transition: "all 0.3s", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <button onClick={() => navigate(-1)} style={{ display: "flex", alignItems: "center", gap: 8, textDecoration: "none", color: "#94A3B8", background: "none", border: "none", cursor: "pointer" }}>
