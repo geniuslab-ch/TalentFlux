@@ -268,7 +268,6 @@ export default function TalentFluxPaysagisme() {
         type: activeTab, first_name: form.firstName.trim(), last_name: form.lastName.trim(),
         email: form.email.trim().toLowerCase(), phone: form.phone.trim() || null,
         company: form.company.trim() || null, sector: form.sector || "paysagisme",
-        role: form.role.trim() || null,
         role: form.role.trim() || null, message: form.message.trim() || null,
         pdf_file_name: pdfFileName, pdf_file_url: pdfFileUrl, status: "new",
       }]);

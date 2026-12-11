@@ -7,8 +7,7 @@ import {
   ArrowRight, CheckCircle, ChevronDown, Star,
   Phone, Mail, MapPin, Users, Shield, Clock,
   Terminal, FlaskConical, Cpu, Leaf, Signal, Landmark,
-  Scale, HardHat, GraduationCap
-} from "lucide-react";
+  Scale, HardHat, GraduationCap, Building2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 // ── Intersection observer ────────────────────────────────────
@@ -220,37 +219,6 @@ const CLUSTERS_EN = [
   { key: "terrain",   label: "Field & Construction",    color: "#22C55E", desc: "Site and outdoor trades",               verticals: ["btp", "paysagisme"] },
 ];
 
-// ── Composant carte verticale (hooks au niveau module) ───────
-const VerticalCard = ({ v, active, onClick, isMobile }) => {
-  const Icon = v.icon;
-  const isActive = active === v.key;
-  return (
-    <button onClick={() => onClick(v.key)}
-      style={{
-        display: "flex", flexDirection: isMobile ? "row" : "column",
-        alignItems: isMobile ? "center" : "flex-start",
-        gap: isMobile ? 12 : 10,
-        padding: isMobile ? "14px 16px" : "20px 18px",
-        borderRadius: 16, border: isActive ? `1.5px solid ${v.border.replace(".25",",.6")}` : "1.5px solid rgba(255,255,255,.07)",
-        background: isActive ? v.bg : "rgba(255,255,255,.02)",
-        cursor: "pointer", textAlign: "left", transition: "all .25s", flexShrink: 0, minHeight: 48, whiteSpace: isMobile ? "nowrap" : "normal",
-        fontFamily: "'DM Sans',sans-serif",
-        boxShadow: isActive ? `0 0 24px ${v.accent}18` : "none",
-      }}
-      onMouseEnter={e => { if (!isActive) { e.currentTarget.style.background = "rgba(255,255,255,.04)"; e.currentTarget.style.borderColor = "rgba(255,255,255,.15)"; } }}
-      onMouseLeave={e => { if (!isActive) { e.currentTarget.style.background = "rgba(255,255,255,.02)"; e.currentTarget.style.borderColor = "rgba(255,255,255,.07)"; } }}
-    >
-      <div style={{ width: 36, height: 36, borderRadius: 10, flexShrink: 0, background: isActive ? `${v.accent}20` : "rgba(255,255,255,.06)", border: `1px solid ${isActive ? v.accent + "40" : "rgba(255,255,255,.08)"}`, display: "flex", alignItems: "center", justifyContent: "center", transition: "all .25s" }}>
-        <Icon size={17} style={{ color: isActive ? v.accent : "#64748B" }} strokeWidth={1.5} />
-      </div>
-      <div>
-        <div style={{ color: isActive ? v.accent : "#94A3B8", fontWeight: 700, fontSize: ".84rem", marginBottom: 2, transition: "color .25s" }}>{v.label}</div>
-        {!isMobile && <div style={{ color: "#334155", fontSize: ".7rem", lineHeight: 1.4 }}>{v.pitch}</div>}
-      </div>
-    </button>
-  );
-};
-
 // ── Panneau détail (sans hooks) ──────────────────────────────
 const VerticalPanel = ({ v, isMobile, lang }) => {
   const Icon = v.icon;
@@ -263,9 +231,9 @@ const VerticalPanel = ({ v, isMobile, lang }) => {
             <Icon size={13} style={{ color: v.accent }} strokeWidth={1.5} />
             <span style={{ color: v.accent, fontSize: ".72rem", fontWeight: 700, letterSpacing: ".1em", textTransform: "uppercase" }}>{v.tag}</span>
           </div>
-          <h2 style={{ fontFamily: "'Sora',sans-serif", fontSize: isMobile ? "1.5rem" : "2rem", fontWeight: 800, color: "#F1F5F9", lineHeight: 1.2, marginBottom: 10 }}>
+          <h3 style={{ fontFamily: "'Sora',sans-serif", fontSize: isMobile ? "1.5rem" : "2rem", fontWeight: 800, color: "#F1F5F9", lineHeight: 1.2, marginBottom: 10 }}>
             {v.label}
-          </h2>
+          </h3>
           <p style={{ color: "#94A3B8", fontSize: ".95rem", lineHeight: 1.75, maxWidth: 480 }}>{v.detail}</p>
         </div>
         <div style={{ display: "flex", gap: 10, flexShrink: 0, flexWrap: "wrap", width: isMobile ? "100%" : "auto" }}>
@@ -344,6 +312,31 @@ export default function Home() {
   const verticals = lang === "en" ? VERTICALS_EN : VERTICALS;
   const clusters = lang === "en" ? CLUSTERS_EN : CLUSTERS;
   const active = verticals.find(v => v.key === activeTab);
+  const orderedVerticals = clusters.flatMap(c => verticals.filter(v => c.verticals.includes(v.key)));
+  const trackRef = useRef(null);
+  const [openKey, setOpenKey] = useState(null);
+  const [slideIdx, setSlideIdx] = useState(0);
+  const openV = openKey ? verticals.find(v => v.key === openKey) : null;
+  const slide = dir => {
+    const t = trackRef.current; if (!t) return;
+    const card = t.querySelector("[data-slide]");
+    const step = (card ? card.offsetWidth : 300) + 16;
+    t.scrollBy({ left: dir * step * (isMobile ? 1 : 2), behavior: "smooth" });
+  };
+  const onTrackScroll = () => {
+    const t = trackRef.current; if (!t) return;
+    const card = t.querySelector("[data-slide]");
+    const step = (card ? card.offsetWidth : 300) + 16;
+    setSlideIdx(Math.min(orderedVerticals.length - 1, Math.round(t.scrollLeft / step)));
+  };
+  useEffect(() => {
+    if (!openKey) return;
+    const onKey = e => { if (e.key === "Escape") setOpenKey(null); };
+    window.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+  }, [openKey]);
   const scrollTo = id => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
 
   const handleContact = async () => {
@@ -391,6 +384,9 @@ export default function Home() {
             <span key={id} onClick={() => scrollTo(id)} style={{ color: "#64748B", fontSize: ".85rem", cursor: "pointer", transition: "color .2s" }}
               onMouseEnter={e => e.target.style.color = "#F1F5F9"} onMouseLeave={e => e.target.style.color = "#64748B"}>{label}</span>
           ))}
+          <Link href={lang === "en" ? "/en/real-estate" : "/immobilier"} style={{ color: "#60A5FA", fontSize: ".85rem", fontWeight: 700, textDecoration: "none", display: "flex", alignItems: "center", gap: 6 }}>
+            <Building2 size={15} /> {lang === "en" ? "Real estate" : "Immobilier"}
+          </Link>
           <Link href={lang === "en" ? "/en/graduates" : "/etudiants"} style={{ color: "#2DD4BF", fontSize: ".85rem", fontWeight: 700, textDecoration: "none", display: "flex", alignItems: "center", gap: 6 }}>
             <GraduationCap size={15} /> {lang === "en" ? "Graduates" : "Étudiants"}
           </Link>
@@ -506,68 +502,59 @@ export default function Home() {
             </p>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "300px 1fr", gap: isMobile ? 20 : 24, alignItems: "start" }}>
-            {/* Navigation groupée par cluster */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-              {clusters.map(cluster => {
-                const clusterVerticals = verticals.filter(v => cluster.verticals.includes(v.key));
+          <style>{`.vs-track{scrollbar-width:none;-ms-overflow-style:none}.vs-track::-webkit-scrollbar{display:none}`}</style>
+          <div style={{ position: "relative" }}>
+            {!isMobile && [-1, 1].map(d => (
+              <button key={d} onClick={() => slide(d)} aria-label={d < 0 ? (lang === "en" ? "Previous" : "Précédent") : (lang === "en" ? "Next" : "Suivant")}
+                style={{ position: "absolute", top: "50%", [d < 0 ? "left" : "right"]: -22, transform: "translateY(-50%)", zIndex: 2, width: 44, height: 44, borderRadius: "50%", border: "1px solid rgba(255,255,255,.14)", background: "rgba(10,16,30,.92)", color: "#E2E8F0", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <ArrowRight size={18} style={{ transform: d < 0 ? "rotate(180deg)" : "none" }} />
+              </button>
+            ))}
+            <div ref={trackRef} className="vs-track" onScroll={onTrackScroll}
+              style={{ display: "flex", gap: 16, overflowX: "auto", scrollSnapType: "x mandatory", padding: "6px 2px 18px", WebkitOverflowScrolling: "touch" }}>
+              {orderedVerticals.map(v => {
+                const Icon = v.icon;
                 return (
-                  <div key={cluster.key}>
-                    {/* Header cluster */}
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, paddingLeft: 4 }}>
-                      <div style={{ width: 3, height: 16, borderRadius: 2, background: cluster.color, flexShrink: 0 }} />
-                      <span style={{ color: cluster.color, fontSize: ".65rem", fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase" }}>{cluster.label}</span>
+                  <button key={v.key} data-slide onClick={() => setOpenKey(v.key)} aria-haspopup="dialog"
+                    style={{ flex: `0 0 ${isMobile ? "78%" : "300px"}`, maxWidth: isMobile ? 300 : "none", scrollSnapAlign: "start", textAlign: "left", cursor: "pointer", display: "flex", flexDirection: "column", gap: 14, padding: 24, borderRadius: 22, background: `linear-gradient(160deg,${v.bg.replace(".06",".14")},rgba(255,255,255,.02))`, border: `1px solid ${v.border}`, fontFamily: "'DM Sans',sans-serif", transition: "transform .25s, box-shadow .25s", minHeight: 260 }}
+                    onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-4px)"; e.currentTarget.style.boxShadow = `0 12px 40px ${v.accent}25`; }}
+                    onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "none"; }}>
+                    <div style={{ width: 48, height: 48, borderRadius: 14, background: `${v.accent}20`, border: `1px solid ${v.accent}40`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                      <Icon size={22} style={{ color: v.accent }} strokeWidth={1.5} />
                     </div>
-                    {/* Cartes du cluster */}
-                    <div style={{ display: "flex", flexDirection: isMobile ? "row" : "column", gap: isMobile ? 8 : 5, overflowX: isMobile ? "auto" : "unset", paddingBottom: isMobile ? 6 : 0 }}>
-                      {clusterVerticals.map(v => (
-                        <VerticalCard key={v.key} v={v} active={activeTab} onClick={setActiveTab} isMobile={isMobile} />
-                      ))}
+                    <div style={{ fontFamily: "'Sora',sans-serif", fontWeight: 800, fontSize: "1.15rem", color: "#F1F5F9", lineHeight: 1.25 }}>{v.label}</div>
+                    <div style={{ color: "#94A3B8", fontSize: ".85rem", lineHeight: 1.55, flex: 1 }}>{v.pitch}</div>
+                    <div style={{ display: "inline-flex", alignItems: "center", gap: 6, color: v.accent, fontWeight: 700, fontSize: ".82rem" }}>
+                      {lang === "en" ? "See details" : "Voir le détail"} <ArrowRight size={14} />
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
+          </div>
+          <div role="tablist" aria-hidden="true" style={{ display: "flex", justifyContent: "center", gap: 8, marginTop: 4 }}>
+            {orderedVerticals.map((v, i) => (
+              <span key={v.key} style={{ width: i === slideIdx ? 22 : 8, height: 8, borderRadius: 8, background: i === slideIdx ? "#38BDF8" : "rgba(255,255,255,.15)", transition: "all .25s" }} />
+            ))}
+          </div>
 
-            {/* Panneau détail */}
-            <div style={{ background: "rgba(10,16,30,.9)", border: "1px solid rgba(255,255,255,.08)", borderRadius: 22, padding: isMobile ? 22 : 36, boxShadow: `0 0 60px ${active.accent}12` }}>
-              <VerticalPanel key={activeTab} v={active} isMobile={isMobile} lang={lang} />
+          {/* Pop-up détail */}
+          {openV && (
+            <div role="dialog" aria-modal="true" aria-label={openV.label} onClick={() => setOpenKey(null)}
+              style={{ position: "fixed", inset: 0, zIndex: 300, background: "rgba(3,6,14,.78)", backdropFilter: "blur(6px)", display: "flex", alignItems: isMobile ? "flex-end" : "center", justifyContent: "center", padding: isMobile ? 0 : 24 }}>
+              <div onClick={e => e.stopPropagation()}
+                style={{ position: "relative", width: "100%", maxWidth: 780, maxHeight: isMobile ? "92vh" : "88vh", overflowY: "auto", background: "#0A101E", border: "1px solid rgba(255,255,255,.1)", borderRadius: isMobile ? "22px 22px 0 0" : 22, padding: isMobile ? "26px 20px 28px" : 40, boxShadow: `0 0 80px ${openV.accent}22` }}>
+                <button onClick={() => setOpenKey(null)} aria-label={lang === "en" ? "Close" : "Fermer"}
+                  style={{ position: "absolute", top: 12, right: 12, width: 44, height: 44, borderRadius: "50%", border: "1px solid rgba(255,255,255,.12)", background: "rgba(255,255,255,.05)", color: "#E2E8F0", fontSize: "1.3rem", cursor: "pointer", lineHeight: 1 }}>×</button>
+                <div style={{ paddingTop: isMobile ? 18 : 0 }}><VerticalPanel key={openKey} v={openV} isMobile={isMobile} lang={lang} /></div>
+              </div>
             </div>
-          </div>
-
-          {/* Grille rapide toutes verticales — groupées par cluster */}
-          <div style={{ marginTop: 52 }}>
-            {clusters.map(cluster => {
-              const clusterVerticals = verticals.filter(v => cluster.verticals.includes(v.key));
-              return (
-                <div key={cluster.key} style={{ marginBottom: 32 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
-                    <div style={{ width: 3, height: 18, borderRadius: 2, background: cluster.color }} />
-                    <span style={{ color: cluster.color, fontSize: ".68rem", fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase" }}>{cluster.label}</span>
-                    <span style={{ color: "#334155", fontSize: ".68rem" }}>— {cluster.desc}</span>
-                  </div>
-                  <div style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2,1fr)" : `repeat(${clusterVerticals.length},1fr)`, gap: 12 }}>
-                    {clusterVerticals.map(v => {
-                      const Icon = v.icon;
-                      return (
-                        <Link key={v.key} href={v.path} style={{ textDecoration: "none", display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: "18px 12px", borderRadius: 16, background: "rgba(255,255,255,.02)", border: "1px solid rgba(255,255,255,.06)", transition: "all .25s" }}
-                          onMouseEnter={e => { e.currentTarget.style.background = v.bg; e.currentTarget.style.borderColor = v.border; e.currentTarget.style.transform = "translateY(-3px)"; }}
-                          onMouseLeave={e => { e.currentTarget.style.background = "rgba(255,255,255,.02)"; e.currentTarget.style.borderColor = "rgba(255,255,255,.06)"; e.currentTarget.style.transform = "translateY(0)"; }}>
-                          <Icon size={20} style={{ color: v.accent }} strokeWidth={1.5} />
-                          <span style={{ color: "#94A3B8", fontSize: ".78rem", fontWeight: 600, textAlign: "center" }}>{v.label}</span>
-                        </Link>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          )}
         </div>
       </section>
 
       {/* ══ ÉTUDIANTS & JEUNES DIPLÔMÉS ═════════════════════ */}
-      <section style={{ padding: isMobile ? "0 1.2rem 56px" : "0 2rem 90px" }}>
+      <section style={{ padding: isMobile ? "0 1.2rem 20px" : "0 2rem 28px" }}>
         <div style={{ maxWidth: 1120, margin: "0 auto", padding: isMobile ? 22 : 40, borderRadius: 24, background: "linear-gradient(135deg,rgba(13,148,136,.14),rgba(37,99,235,.08))", border: "1px solid rgba(45,212,191,.25)", display: "flex", flexDirection: isMobile ? "column" : "row", alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between", gap: isMobile ? 20 : 36 }}>
           <div style={{ minWidth: 0 }}>
             <div style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "#2DD4BF", fontSize: ".72rem", fontWeight: 700, letterSpacing: ".16em", textTransform: "uppercase", marginBottom: 12 }}>
@@ -584,6 +571,28 @@ export default function Home() {
           </div>
           <Link href={lang === "en" ? "/en/graduates" : "/etudiants"} style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 9, padding: "14px 26px", minHeight: 48, borderRadius: 14, background: "linear-gradient(135deg,#0D9488,#14B8A6,#2DD4BF)", color: "#04141A", fontWeight: 700, fontSize: ".95rem", textDecoration: "none", boxShadow: "0 0 28px rgba(20,184,166,.28)" }}>
             {lang === "en" ? "Discover the graduate programme" : "Découvrir l'espace étudiants"} <ArrowRight size={16} />
+          </Link>
+        </div>
+      </section>
+
+      {/* ══ IMMOBILIER ═════════════════════ */}
+      <section style={{ padding: isMobile ? "0 1.2rem 56px" : "0 2rem 90px" }}>
+        <div style={{ maxWidth: 1120, margin: "0 auto", padding: isMobile ? 22 : 40, borderRadius: 24, background: "linear-gradient(135deg,rgba(29,78,216,.16),rgba(124,58,237,.08))", border: "1px solid rgba(96,165,250,.28)", display: "flex", flexDirection: isMobile ? "column" : "row", alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between", gap: isMobile ? 20 : 36 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "#60A5FA", fontSize: ".72rem", fontWeight: 700, letterSpacing: ".16em", textTransform: "uppercase", marginBottom: 12 }}>
+              <Building2 size={16} /> {lang === "en" ? "Real estate" : "Immobilier"}
+            </div>
+            <h2 style={{ fontFamily: "'Sora',sans-serif", fontSize: "clamp(1.4rem,3.6vw,2.1rem)", fontWeight: 800, color: "#F1F5F9", lineHeight: 1.2, marginBottom: 10 }}>
+              {lang === "en" ? "Real-estate talent, found for you." : "Les talents de l'immobilier, trouvés pour vous."}
+            </h2>
+            <p style={{ color: "#94A3B8", fontSize: ".95rem", lineHeight: 1.75, maxWidth: 560 }}>
+              {lang === "en"
+                ? "Property managers, lease and condominium administrators, accountants and brokers for agencies and owners. Fees only on hire."
+                : "Gérants d'immeubles, gestionnaires de bail et de PPE, comptables et courtiers pour régies et propriétaires. Honoraires uniquement en cas d'engagement."}
+            </p>
+          </div>
+          <Link href={lang === "en" ? "/en/real-estate" : "/immobilier"} style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 9, padding: "14px 26px", minHeight: 48, borderRadius: 14, background: "linear-gradient(135deg,#1D4ED8,#3B82F6,#60A5FA)", color: "#04101F", fontWeight: 700, fontSize: ".95rem", textDecoration: "none", boxShadow: "0 0 28px rgba(59,130,246,.3)" }}>
+            {lang === "en" ? "Discover real-estate recruitment" : "Découvrir les métiers de l'immobilier"} <ArrowRight size={16} />
           </Link>
         </div>
       </section>
@@ -763,7 +772,7 @@ export default function Home() {
           </div>
           <p style={{ color: "#1E3A5F", fontSize: ".72rem" }}>© {new Date().getFullYear()} TalentFlux. {lang === "en" ? "All rights reserved." : "Tous droits réservés."}</p>
           <div style={{ display: "flex", gap: isMobile ? "4px 16px" : 18, flexWrap: "wrap" }}>
-            {(lang === "en" ? [["IT", "/en/it"], ["Finance", "/en/finance"], ["Engineering", "/en/ingenierie"], ["Telecom", "/en/telecom"], ["Pharma", "/en/pharma"], ["Law", "/en/juridique"], ["Construction", "/en/btp"], ["Landscaping", "/en/paysagisme"], ["Graduates", "/en/graduates"]] : [["IT", "/it"], ["Finance", "/finance"], ["Ingénierie", "/ingenierie"], ["Télécom", "/telecom"], ["Pharma", "/pharma"], ["Droit", "/juridique"], ["BTP", "/btp"], ["Paysagisme", "/paysagisme"], ["Étudiants", "/etudiants"]]).map(([label, to]) => (
+            {(lang === "en" ? [["IT", "/en/it"], ["Finance", "/en/finance"], ["Engineering", "/en/ingenierie"], ["Telecom", "/en/telecom"], ["Pharma", "/en/pharma"], ["Law", "/en/juridique"], ["Construction", "/en/btp"], ["Landscaping", "/en/paysagisme"], ["Real estate", "/en/real-estate"], ["Graduates", "/en/graduates"]] : [["IT", "/it"], ["Finance", "/finance"], ["Ingénierie", "/ingenierie"], ["Télécom", "/telecom"], ["Pharma", "/pharma"], ["Droit", "/juridique"], ["BTP", "/btp"], ["Paysagisme", "/paysagisme"], ["Immobilier", "/immobilier"], ["Étudiants", "/etudiants"]]).map(([label, to]) => (
               <Link key={to} href={to} style={{ color: "#64748B", fontSize: ".74rem", textDecoration: "none", padding: isMobile ? "8px 0" : 0, transition: "color .2s" }} onMouseEnter={e => e.target.style.color = "#94A3B8"} onMouseLeave={e => e.target.style.color = "#64748B"}>{label}</Link>
             ))}
             <span style={{ color: "#1E3A5F" }}>·</span>
