@@ -3,6 +3,9 @@ import * as CFG from './config.js';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 // Si LOGIN_URL est défini (site TalentFlux), la connexion se fait sur l'admin, pas ici.
 const LOGIN_URL = CFG.LOGIN_URL || null;
+// Adresses (slugs) des fonctions Supabase : elles peuvent différer du nom affiché dans le tableau de bord.
+const FN_AI = CFG.FN_AI || 'ai';
+const FN_SEARCH = CFG.FN_SEARCH || 'search-now';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -194,7 +197,7 @@ function openCo(k) {
 
 /* ---------- IA ---------- */
 async function ai(body) {
-  const { data, error } = await sb.functions.invoke('ai', { body });
+  const { data, error } = await sb.functions.invoke(FN_AI, { body });
   if (error) throw new Error((await error.context?.json?.().catch(() => null))?.error || error.message);
   if (data?.error) throw new Error(data.error);
   return data;
@@ -225,7 +228,7 @@ $('#liveF').onsubmit = async (e) => {
   if (!q) return;
   $('#lgo').disabled = true; toast('Recherche en cours, cela peut prendre une minute…');
   try {
-    const { data, error } = await sb.functions.invoke('search-now', { body: { q, loc: l } });
+    const { data, error } = await sb.functions.invoke(FN_SEARCH, { body: { q, loc: l } });
     if (error || data?.error) throw new Error(data?.error || (await error.context?.json?.().catch(() => null))?.error || error.message);
     await loadJobs(); F.q = q; $('#fq').value = q; renderAll();
     toast(data.found ? `${data.found} annonces trouvées, dont ${data.added} nouvelles. La liste est filtrée sur « ${q} ».` : 'Aucun résultat. Essayez un titre plus court ou un autre lieu.');
@@ -327,7 +330,7 @@ async function searchForCv(id) {
   for (const [i, q] of list.entries()) {
     msg.textContent = `Recherche ${i + 1}/${list.length} : « ${q} »…`;
     try {
-      const { data, error } = await sb.functions.invoke('search-now', { body: { q, loc: 'Suisse romande' } });
+      const { data, error } = await sb.functions.invoke(FN_SEARCH, { body: { q, loc: 'Suisse romande' } });
       if (error || data?.error) throw new Error(data?.error || error.message);
       found += data.found; added += data.added;
     } catch { fails++; }
