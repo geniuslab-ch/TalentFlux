@@ -132,30 +132,51 @@ function adContacts(k) {
   }
   return out;
 }
+const NONE_RE = /^Contacts RH : aucun contact trouvé/;
+const hrNone = (k) => (co(k).hist || []).some((h) => NONE_RE.test(h.t));
+const hasHr = (k) => { const c = co(k), a = adContacts(k)[0]; return !!(c.contact || c.email || c.phone || (c.hr_emails || []).length || a); };
+// Barre de progression : avance selon la durée estimée, se termine à la fin réelle.
+function progress(host, secs, label) {
+  host.innerHTML = `<span class="pw"><span class="prog"><i></i></span><span class="small muted">${esc(label || 'Recherche…')}</span></span>`;
+  const bar = host.querySelector('i'), t0 = Date.now();
+  const tick = setInterval(() => { const x = (Date.now() - t0) / 1000 / secs; bar.style.width = Math.min(95, 100 * (1 - Math.exp(-2.2 * x))) + '%'; }, 400);
+  return { set(p, l) { bar.style.width = p + '%'; if (l) host.querySelector('.muted').textContent = l; }, done() { clearInterval(tick); bar.style.width = '100%'; } };
+}
 function hrCell(k) {
   const c = co(k), a = adContacts(k)[0];
   const name = c.contact || a?.name, mail = c.email || a?.email || (c.hr_emails || [])[0];
-  if (!name && !mail) return `<button data-hrcontact="${esc(k)}" data-quick="1" class="small">Chercher</button>`;
+  if (!name && !mail) return hrNone(k) ? `<span class="muted">Pas de contact</span>` : `<span data-hrbox="${esc(k)}"><button data-hrcontact="${esc(k)}" data-quick="1" class="small">Chercher</button></span>`;
   return `${name ? esc(name) : ''}${name && mail ? '<br>' : ''}${mail ? `<a href="mailto:${esc(mail)}">${esc(mail)}</a>` : ''}`;
 }
 // Ligne « contact RH » sous une annonce correspondante (onglet Candidats).
 function hrLine(k) {
   const c = co(k), a = adContacts(k)[0];
   const name = c.contact || a?.name, mail = c.email || a?.email || (c.hr_emails || [])[0], tel = c.phone || a?.phone;
-  if (!name && !mail && !tel) return `<button data-hrcontact="${esc(k)}" data-quick="1">Chercher le contact RH</button>`;
+  if (!name && !mail && !tel) return hrNone(k)
+    ? `<span class="small muted">Contact RH : pas de contact trouvé</span> <button class="co small" data-hrcontact="${esc(k)}" data-quick="1">Réessayer</button>`
+    : `<span data-hrbox="${esc(k)}"><button data-hrcontact="${esc(k)}" data-quick="1">Chercher le contact RH</button></span>`;
   return `<span class="small"><b>Contact RH :</b> ${[name ? esc(name) : '', mail ? `<a href="mailto:${esc(mail)}">${esc(mail)}</a>` : '', tel ? `<a href="${esc(telHref(tel))}">${esc(tel)}</a>` : ''].filter(Boolean).join(' · ')}</span>`;
 }
-async function findHr(k, btn) {
+async function findHr(k, silent) {
   const c = co(k), s = coStats().find((x) => x.key === k);
   const { data, error } = await sb.functions.invoke(FN_SEARCH, { body: { action: 'contact', company: c.name || s?.name || k, website: c.website || '' } });
-  if (error || data?.error) throw new Error(data?.error || (await error.context?.json?.().catch(() => null))?.error || error.message);
-  const p = data.people?.[0];
-  const patch = { website: data.website || c.website || null, hr_emails: data.emails || [] };
-  if (!c.email && data.emails?.[0]) patch.email = data.emails[0];
-  if (!c.phone && data.phones?.[0]) patch.phone = data.phones[0];
+  let res = data;
+  if (error || data?.error) {
+    const msg = data?.error || (await error.context?.json?.().catch(() => null))?.error || error.message;
+    if (!/Site web introuvable/i.test(msg)) throw new Error(msg);
+    res = { website: null, emails: [], phones: [], people: [], noSite: true };
+  }
+  const p = res.people?.[0];
+  const found = (res.emails || []).length || (res.phones || []).length || (res.people || []).length;
+  if (!found) { await saveCo(k, res.website ? { website: res.website } : {}, 'Contacts RH : aucun contact trouvé' + (res.noSite ? ' (site web introuvable)' : ` sur ${res.website}`), silent); return { ...res, none: true }; }
+  const patch = { website: res.website || c.website || null, hr_emails: res.emails || [] };
+  if (!c.email && res.emails?.[0]) patch.email = res.emails[0];
+  if (!c.phone && res.phones?.[0]) patch.phone = res.phones[0];
   if (!c.contact && p) patch.contact = p.title ? `${p.name}, ${p.title}` : p.name;
-  await saveCo(k, patch, `Contacts RH (site ${data.website}) : ${(data.emails || []).length} e-mail(s), ${(data.people || []).length} personne(s) RH`);
-  return data;
+  // une recherche réussie efface l'ancienne mention « aucun contact trouvé »
+  patch.hist = [{ d: today(), t: `Contacts RH (site ${res.website}) : ${(res.emails || []).length} e-mail(s), ${(res.people || []).length} personne(s) RH` }, ...(c.hist || []).filter((h) => !NONE_RE.test(h.t))].slice(0, 60);
+  await saveCo(k, patch, undefined, silent);
+  return res;
 }
 const telHref = (p) => 'tel:' + String(p).replace(/[^\d+]/g, '');
 function phoneCell(k) {
@@ -193,14 +214,14 @@ function renderAll() { fillSelects(); renderJobs(); renderCos(); kpis(); renderS
 
 /* ---------- écritures ---------- */
 function toast(m) { $('#lmsg').textContent = m; }
-async function saveCo(k, patch, histTxt) {
+async function saveCo(k, patch, histTxt, silent) {
   const cur = { ...co(k) }, g = groups().find((x) => x.company_key === k);
   const data = { key: k, name: cur.name || g?.company || k, status: cur.status || '', contact: cur.contact || null, email: cur.email || null, phone: cur.phone || null, kind: cur.kind || 'etablie', next_follow: cur.next_follow || null, notes: cur.notes || null, hist: cur.hist || [], website: cur.website || null, hr_emails: cur.hr_emails || [], ...patch, updated_at: new Date().toISOString() };
   if (data.next_follow === '') data.next_follow = null;
   if (data.website === '') data.website = null;
   if (data.website && !/^https?:\/\//.test(data.website)) data.website = 'https://' + data.website;
   if (histTxt) data.hist = [{ d: today(), t: histTxt }, ...(cur.hist || [])].slice(0, 60);
-  S.cos.set(k, data); renderAll();
+  S.cos.set(k, data); if (!silent) renderAll();
   const { error } = await sb.from('radar_companies').upsert(data);
   if (error) toast('Enregistrement impossible : ' + error.message);
 }
@@ -246,23 +267,53 @@ async function ai(body) {
   if (data?.error) throw new Error(data.error);
   return data;
 }
+const SIG_EN = 'Noura Schärer\nTalentFlux · Recruitment & executive search, French-speaking Switzerland\n+41 78 637 25 53 · talentflux.ch';
+const getLang = () => { try { return localStorage.getItem('tf_lang') || 'fr'; } catch { return 'fr'; } };
 async function pitch(k, cand) {
   const c = co(k), s = coStats().find((x) => x.key === k) || { name: c.name || k, offers: [] };
-  openDr(`<button class="x" data-close>Fermer</button><h2 id="drT">E-mail pour ${esc(c.name || s.name)}</h2><p class="muted small" id="pm">Claude rédige…</p><textarea id="pt" style="min-height:340px"></textarea><div class="bar" style="margin-top:8px"><button id="pc" class="pri">Copier</button>${c.email ? `<a href="mailto:${esc(c.email)}">Ouvrir dans la messagerie</a> <span class="small muted">${esc(c.email)}</span>` : ''}</div>`);
+  const lang0 = getLang();
+  openDr(`<button class="x" data-close>Fermer</button><h2 id="drT">E-mail pour ${esc(c.name || s.name)}</h2>
+<div class="bar" style="margin:10px 0 4px"><label class="small" for="plang">Langue</label><select id="plang"><option value="fr"${lang0 === 'fr' ? ' selected' : ''}>Français</option><option value="en"${lang0 === 'en' ? ' selected' : ''}>English</option></select><button id="pregen">Régénérer</button></div>
+<p class="muted small" id="pm"></p><textarea id="pt" style="min-height:340px"></textarea><div class="bar" style="margin-top:8px"><button id="pc" class="pri">Copier</button>${c.email ? `<a href="mailto:${esc(c.email)}">Ouvrir dans la messagerie</a> <span class="small muted">${esc(c.email)}</span>` : ''}</div>`);
   $('#pc').onclick = async () => { try { await navigator.clipboard.writeText($('#pt').value); $('#pc').textContent = 'Copié'; } catch { $('#pt').select(); } };
-  const tarif = c.kind === 'startup' ? "forfait fixe de CHF 5'000 par recrutement abouti, sans pourcentage sur le salaire" : '10 % du salaire annuel brut, uniquement en cas de succès';
-  const offers = s.offers.slice(0, 6).map((g) => `- ${g.title} (${g.location || ''}, publiée le ${g.posted_at || '?'}, ouverte depuis ${age(g.posted_at) ?? '?'} jours)`).join('\n') || '- aucune annonce précise';
-  const prompt = `Tu écris un e-mail de prospection B2B en français de Suisse romande (vouvoiement, ton direct et chaleureux, pas de formules creuses, 120 à 160 mots, aucun emoji).
+  const offersFr = s.offers.slice(0, 6).map((g) => `- ${g.title} (${g.location || ''}, publiée le ${g.posted_at || '?'}, ouverte depuis ${age(g.posted_at) ?? '?'} jours)`).join('\n') || '- aucune annonce précise';
+  const offersEn = s.offers.slice(0, 6).map((g) => `- ${g.title} (${g.location || ''}, posted ${g.posted_at || '?'}, open for ${age(g.posted_at) ?? '?'} days)`).join('\n') || '- no specific opening';
+  let run = 0;
+  const generate = async (lang) => {
+    const my = ++run; try { localStorage.setItem('tf_lang', lang); } catch {}
+    $('#pm').textContent = lang === 'en' ? 'Claude is writing…' : 'Claude rédige…'; $('#pt').value = '';
+    const en = lang === 'en';
+    const tarif = en
+      ? (c.kind === 'startup' ? 'a fixed fee of CHF 5,000 per successful hire, no percentage of salary' : '10% of the annual gross salary, success-based only')
+      : (c.kind === 'startup' ? "forfait fixe de CHF 5'000 par recrutement abouti, sans pourcentage sur le salaire" : '10 % du salaire annuel brut, uniquement en cas de succès');
+    const prompt = en
+      ? `Write a B2B prospecting email in English for a Swiss company (professional, direct and warm, no clichés, 120 to 160 words, no emoji).
+Sender: Noura Schärer, TalentFlux, recruitment and executive search firm in French-speaking Switzerland, direct and targeted approach (no job ads). Mention the fee in one sentence: ${tarif}.
+Company: ${c.name || s.name}. ${c.contact ? 'Contact: ' + c.contact + '.' : 'Contact unknown: open with "Dear Sir or Madam,".'}
+Open positions:\n${offersEn}
+${cand ? `Angle: present an anonymised candidate who fits, with no name or employer, and gender-neutral wording ("this candidate", "they") unless the profile states otherwise: ${cand}` : 'Angle: if a position has been open for more than 3 weeks, mention it tactfully (hard-to-fill role, passive talent). Otherwise, suggest a 15-minute call.'}
+Start with a line "Subject: …", then the body, then this exact signature:\n${SIG_EN}\nReply with the email only.`
+      : `Tu écris un e-mail de prospection B2B en français de Suisse romande (vouvoiement, ton direct et chaleureux, pas de formules creuses, 120 à 160 mots, aucun emoji).
 Expéditrice : Noura Schärer, TalentFlux, cabinet de recrutement et chasse de têtes en Suisse romande, approche directe et ciblée (pas d'annonces). Tarif à mentionner en une phrase : ${tarif}.
 Entreprise : ${c.name || s.name}. ${c.contact ? 'Contact : ' + c.contact + '.' : 'Contact inconnu : formule « Madame, Monsieur ».'}
-Annonces ouvertes :\n${offers}
+Annonces ouvertes :\n${offersFr}
 ${cand ? `Angle : présenter un candidat anonymisé qui correspond, sans nom ni employeur, et sans lui attribuer de genre (formulations neutres : « ce profil », « cette personne ») sauf si le profil l'indique : ${cand}` : 'Angle : si une annonce est ouverte depuis plus de 3 semaines, le mentionner avec tact (poste difficile à pourvoir, réseau passif). Sinon, proposer un échange de 15 minutes.'}
 Commence par une ligne « Objet : … », puis le corps, puis cette signature exacte :\n${SIG}\nRéponds uniquement avec l'e-mail.`;
-  try { const r = await ai({ action: 'pitch', prompt }); if (!r.text?.trim()) throw new Error('réponse vide'); $('#pt').value = r.text; $('#pm').textContent = 'Relisez et ajustez avant envoi.'; }
-  catch (e) {
-    $('#pm').textContent = 'Rédaction par Claude indisponible (' + e.message + '). Modèle de base ci-dessous.';
-    $('#pt').value = `Objet : Vos recrutements chez ${c.name || s.name}\n\nMadame, Monsieur,\n\nJ'ai vu que vous recrutez actuellement :\n${offers}\n\nTalentFlux accompagne les entreprises de Suisse romande par approche directe, auprès de candidats qui ne répondent pas aux annonces. Notre tarif : ${tarif}.\n\nSeriez-vous disponible 15 minutes cette semaine pour en parler ?\n\nMeilleures salutations\n\n${SIG}`;
-  }
+    try {
+      const r = await ai({ action: 'pitch', prompt }); if (my !== run) return;
+      if (!r.text?.trim()) throw new Error(en ? 'empty reply' : 'réponse vide');
+      $('#pt').value = r.text; $('#pm').textContent = en ? 'Review and adjust before sending.' : 'Relisez et ajustez avant envoi.';
+    } catch (e) {
+      if (my !== run) return;
+      $('#pm').textContent = (en ? 'Claude is unavailable (' : 'Rédaction par Claude indisponible (') + e.message + (en ? '). Basic template below.' : '). Modèle de base ci-dessous.');
+      $('#pt').value = en
+        ? `Subject: Your hiring at ${c.name || s.name}\n\nDear Sir or Madam,\n\nI noticed you are currently hiring for:\n${offersEn}\n\nTalentFlux helps companies in French-speaking Switzerland through direct search, reaching candidates who do not answer job ads. Our fee: ${tarif}.\n\nWould you have 15 minutes this week to discuss it?\n\nBest regards\n\n${SIG_EN}`
+        : `Objet : Vos recrutements chez ${c.name || s.name}\n\nMadame, Monsieur,\n\nJ'ai vu que vous recrutez actuellement :\n${offersFr}\n\nTalentFlux accompagne les entreprises de Suisse romande par approche directe, auprès de candidats qui ne répondent pas aux annonces. Notre tarif : ${tarif}.\n\nSeriez-vous disponible 15 minutes cette semaine pour en parler ?\n\nMeilleures salutations\n\n${SIG}`;
+    }
+  };
+  $('#plang').onchange = (e) => generate(e.target.value);
+  $('#pregen').onclick = () => generate($('#plang').value);
+  generate(lang0);
 }
 
 /* ---------- recherche immédiate ---------- */
@@ -403,6 +454,7 @@ function renderCv() {
 <div class="bar" style="margin:10px 0 0"><button class="pri" data-tfcv="${esc(c.id)}">${p.tfcv ? 'Ouvrir le CV TalentFlux' : 'Créer le CV TalentFlux'}</button>${p.tfcv ? `<button data-tfcvnew="${esc(c.id)}">Régénérer</button>` : ''}<select id="tfacc" aria-label="Couleur du CV">${Object.keys(ACCENTS).map((k) => `<option${k === (p.tfaccent || 'bleu') ? ' selected' : ''}>${k}</option>`).join('')}</select><button data-rematch="${esc(c.id)}">Relancer le matching</button><button data-delcv="${esc(c.id)}">Supprimer ce CV</button><span class="small muted">Matching du ${frD((c.matched_at || '').slice(0, 10))}</span></div></div>
 ${p.error ? `<p class="small" style="color:var(--hot)">Claude n'a pas pu lire ce CV (${esc(p.error)}). Vérifiez que la fonction « ai » est déployée dans Supabase, puis relancez le matching.</p>` : ''}
 ${(p.searches || []).length ? `<div class="prof"><b>Recherches suggérées pour ce profil</b><div class="chips">${p.searches.map((q) => `<span class="chip">${esc(q)}</span>`).join('')}</div><div class="bar" style="margin:10px 0 0"><button class="pri" data-cvsearch="${esc(c.id)}">Chercher ces postes maintenant</button><span class="small muted">Ajoutées aussi à la mise à jour quotidienne.</span></div></div>` : ''}
+${(() => { const keys = [...new Set(ms.filter((m) => Number(m.score) >= 70).map((m) => m.j.company_key))]; const todo = keys.filter((k) => !hasHr(k) && !hrNone(k)); return keys.length ? `<div class="bar" id="bulkhr" style="margin:0 0 10px"><button data-bulkhr="${esc(c.id)}"${todo.length ? '' : ' disabled'}>${todo.length ? `Chercher les contacts RH des annonces ≥ 70 % (${todo.length} entreprise${todo.length > 1 ? 's' : ''})` : 'Contacts RH déjà recherchés pour les annonces ≥ 70 %'}</button></div>` : ''; })()}
 <h3 style="font-size:20px">Annonces correspondantes</h3>${ms.map((m) => `<div class="m"><div class="pc">${esc(m.score)}</div><div><b>${okUrl(m.j.url) ? `<a href="${esc(m.j.url)}" target="_blank" rel="noopener">${esc(m.j.title)}</a>` : esc(m.j.title)}</b><div class="meta"><button class="co" data-co="${esc(m.j.company_key)}">${esc(m.j.company)}</button><span>${esc(m.j.location || '')}</span><span>${frD(m.j.posted_at)}</span>${co(m.j.company_key).status ? `<span class="st st-${co(m.j.company_key).status}">${esc(ST[co(m.j.company_key).status])}</span>` : ''}</div><p class="small" style="margin:4px 0">${esc(m.why)}</p><div class="bar" style="margin:6px 0 0">${hrLine(m.j.company_key)}</div><button data-pitchc="${esc(m.j.company_key)}">E-mail : présenter ce candidat</button></div></div>`).join('') || '<p class="muted">Aucune annonce pertinente pour l\'instant.</p>'}`;
 }
 
@@ -446,9 +498,22 @@ document.addEventListener('click', async (e) => {
   else if (d.dels) { S.searches.delete(d.dels); renderSearches(); await sb.from('radar_searches').delete().eq('id', d.dels); }
   else if (d.cv) { cvSel = d.cv; renderCvList(); }
   else if (d.hrcontact) {
-    t.disabled = true; const old = t.textContent; t.textContent = 'Recherche… (jusqu\'à 2 min)';
-    try { const r = await findHr(d.hrcontact, t); if (!d.quick) openCo(d.hrcontact); else { t.textContent = (r.emails || []).length || (r.phones || []).length ? 'Trouvé' : 'Rien trouvé sur le site'; if (location.hash === '#candidats') renderCv(); } }
-    catch (err) { t.disabled = false; t.textContent = old; const m = location.hash === '#candidats' ? $('#cvmsg') : ($('#hrm') || $('#phM')); if (m) m.textContent = 'Contact RH : ' + err.message; }
+    const k = d.hrcontact, host = d.quick ? (t.closest('[data-hrbox]') || t.parentElement) : $('#hrm');
+    t.disabled = true; const pg = progress(host, 75, 'Recherche du contact RH… (jusqu\'à 2 min)');
+    try { const r = await findHr(k); pg.done(); if (!d.quick) openCo(k); else { renderCos(); if (location.hash === '#candidats') renderCv(); } if (r.none && !d.quick) $('#hrm').textContent = 'Pas de contact trouvé.'; }
+    catch (err) { pg.done(); host.innerHTML = `<span class="small" style="color:var(--hot)">Contact RH : ${esc(err.message)}</span>`; }
+  }
+  else if (d.bulkhr) {
+    const cv = S.cvs.get(d.bulkhr), ms = (cv?.matches || []).filter((m) => Number(m.score) >= 70 && S.jobs.has(m.id));
+    const todo = [...new Set(ms.map((m) => S.jobs.get(m.id).company_key))].filter((k) => !hasHr(k) && !hrNone(k));
+    if (!todo.length) return;
+    const host = $('#bulkhr'); let done = 0, found = 0, fails = 0;
+    const pg = progress(host, 75 * Math.ceil(todo.length / 3), `Contacts RH : 0/${todo.length} entreprises…`);
+    const queue = [...todo];
+    const worker = async () => { while (queue.length) { const k = queue.shift(); try { const r = await findHr(k, true); if (!r.none) found++; } catch { fails++; } done++; pg.set(Math.max(5, (100 * done) / todo.length), `Contacts RH : ${done}/${todo.length} entreprises · ${found} trouvé(s)`); } };
+    await Promise.all([worker(), worker(), worker()]); // 3 recherches en parallèle
+    pg.done(); renderAll();
+    $('#cvmsg').textContent = `Contacts RH : ${found} trouvé(s) sur ${todo.length} entreprise(s)${fails ? `, ${fails} en erreur` : ''}. Les autres sont marquées « pas de contact trouvé ».`;
   }
   else if (d.findphone) { t.disabled = true; t.textContent = 'Recherche…'; try { if (!(await findPhone(d.findphone))) { t.textContent = 'Introuvable'; } } catch (err) { t.disabled = false; t.textContent = 'Réessayer'; $('#phM').textContent = 'Recherche impossible : ' + err.message; } }
   else if (d.tfcv) openTfcv(d.tfcv, false);
