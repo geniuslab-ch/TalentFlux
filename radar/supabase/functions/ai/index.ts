@@ -10,7 +10,7 @@ const cors = {
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
-async function claude(prompt: string, maxTokens = 1500): Promise<string> {
+async function claude(prompt: string, maxTokens = 1500, tools?: unknown[]): Promise<string> {
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
@@ -22,6 +22,7 @@ async function claude(prompt: string, maxTokens = 1500): Promise<string> {
       model: Deno.env.get('ANTHROPIC_MODEL') ?? 'claude-sonnet-5-5',
       max_tokens: maxTokens,
       messages: [{ role: 'user', content: prompt }],
+      ...(tools ? { tools } : {}),
     }),
   });
   if (!r.ok) throw new Error(`Anthropic ${r.status}: ${(await r.text()).slice(0, 200)}`);
@@ -59,6 +60,15 @@ ${list}
 
 Tu es recruteur senior. Garde uniquement les annonces que ce candidat pourrait réellement occuper : même métier ou métier voisin direct, niveau compatible, lieu atteignable. Un mot commun dans l'intitulé (ex. « senior », « ingénieur », « manager ») ne suffit jamais. Score : 80-100 = correspond très bien, 60-79 = crédible, 50-59 = à la limite ; n'inclus rien en dessous de 50. Il est normal et préférable de renvoyer une liste vide si rien ne correspond. Maximum 15. Réponds uniquement en JSON strict : [{"id":"…","score":0-100,"why":"une phrase en français expliquant le lien métier"}], trié par score décroissant, ou [] si aucune.`);
       return json({ matches: parseJson(t) });
+    }
+    if (body.action === 'enrich') {
+      // Numéro public de l'entreprise (standard ou RH), trouvé par recherche web.
+      const t = await claude(`Trouve le numéro de téléphone public principal en Suisse de l'entreprise « ${String(body.company ?? '').slice(0, 120)} »${body.location ? ` (annonce située à ${String(body.location).slice(0, 80)})` : ''}. Privilégie le standard du site suisse le plus proche du lieu, ou le service RH s'il est publié. Uniquement des numéros d'entreprise publiés (site officiel, registre, annuaire professionnel), jamais un numéro personnel.
+Termine ta réponse par une seule ligne JSON strict : {"phone":"+41 xx xxx xx xx" ou null,"website":"https://…" ou null,"source":"URL où le numéro figure" ou null}`, 1200, [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3, user_location: { type: 'approximate', country: 'CH' } }]);
+      const m = t.match(/\{[^{}]*"phone"[^{}]*\}/g);
+      const r = m ? JSON.parse(m[m.length - 1]) : { phone: null };
+      if (r.phone && !/^[+0][\d\s().-]{8,}$/.test(String(r.phone).trim())) r.phone = null;
+      return json(r);
     }
     if (body.action === 'pitch') {
       const t = await claude(String(body.prompt ?? '').slice(0, 8000), 900);

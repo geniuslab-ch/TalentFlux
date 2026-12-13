@@ -86,7 +86,7 @@ function jobRow(g) {
   const links = g.urls.map(([s, u]) => (okUrl(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(s)}</a>` : esc(s))).join(' · ');
   const u0 = okUrl(g.urls[0][1]);
   return `<article class="job"><div><h3>${u0 ? `<a href="${esc(u0)}" target="_blank" rel="noopener">${esc(g.title)}</a>` : esc(g.title)}</h3>
-<div class="meta"><button class="co" data-co="${esc(g.company_key)}">${esc(g.company)}</button><span>${esc(g.location || '')}</span><span>${g.posted_at ? 'publiée le ' + frD(g.posted_at) + (a != null ? ' · ' + a + ' j' : '') : ''}</span><span>${links}</span></div>
+<div class="meta"><button class="co" data-co="${esc(g.company_key)}">${esc(g.company)}</button><span>${esc(g.location || '')}</span>${co(g.company_key).phone ? `<a class="tel" href="${esc(telHref(co(g.company_key).phone))}">${esc(co(g.company_key).phone)}</a>` : ''}<span>${g.posted_at ? 'publiée le ' + frD(g.posted_at) + (a != null ? ' · ' + a + ' j' : '') : ''}</span><span>${links}</span></div>
 <div class="chips">${isNew(g) ? '<span class="chip new">Nouvelle</span>' : ''}${isOld(g) ? `<span class="chip old">Ouverte depuis ${Math.floor(a / 7)} sem.</span>` : ''}${st === 'cold' ? '<span class="chip relance">Cold à relancer : poste toujours ouvert</span>' : ''}${st && st !== 'cold' ? `<span class="chip st st-${st}">${esc(ST[st])}</span>` : ''}${verts(g.title).map((v) => `<span class="chip">${esc(v)}</span>`).join('')}${g.job_type && g.job_type !== 'N/A' ? `<span class="chip">${esc(g.job_type)}</span>` : ''}${isAg(g.company) ? '<span class="chip">Agence</span>' : ''}</div></div>
 <div class="acts">${stSel(g.company_key)}<button data-pitch="${esc(g.company_key)}">E-mail</button><button data-hide="${esc(g.id)}" aria-label="Masquer cette annonce">Masquer</button></div></article>`;
 }
@@ -117,12 +117,26 @@ function coStats() {
   for (const [k, c] of S.cos) if (!m.has(k)) m.set(k, { key: k, name: c.name || k, n: 0, old: 0, newN: 0, offers: [] });
   return [...m.values()].map((s) => { const st = co(s.key).status || ''; s.st = st; s.score = Math.min(100, s.n * 14 + s.old * 16 + s.newN * 8 + (st === 'hot' ? 30 : st === 'warm' ? 15 : 0)); return s; });
 }
+const telHref = (p) => 'tel:' + String(p).replace(/[^\d+]/g, '');
+function phoneCell(k) {
+  const p = co(k).phone;
+  if (p) return `<a href="${esc(telHref(p))}">${esc(p)}</a>`;
+  return `<button data-findphone="${esc(k)}" class="small">Trouver</button>`;
+}
+// Cherche le numéro public de l'entreprise (Claude + recherche web) et l'enregistre dans sa fiche.
+async function findPhone(k) {
+  const s = coStats().find((x) => x.key === k), loc = s?.offers?.[0]?.location || '';
+  const r = await ai({ action: 'enrich', company: co(k).name || s?.name || k, location: loc });
+  if (!r.phone) { await saveCo(k, {}, 'Téléphone : introuvable automatiquement'); return false; }
+  await saveCo(k, { phone: r.phone }, 'Téléphone trouvé' + (r.source ? ' : ' + r.source : ''));
+  return true;
+}
 function renderCos() {
   const q = norm($('#cq').value), f = $('#cst').value, all = coStats().filter((s) => !isAg(s.name)), t = today();
   const due = all.filter((s) => { const c = co(s.key); return c.next_follow && c.next_follow <= t && s.st !== 'cold'; }).sort((a, b) => co(a.key).next_follow.localeCompare(co(b.key).next_follow));
   $('#todo').innerHTML = `<h2>À relancer aujourd'hui</h2>` + (due.length ? `<ul>${due.map((s) => `<li><button class="co" data-co="${esc(s.key)}">${esc(s.name)}</button> <span class="small muted">prévu le ${frD(co(s.key).next_follow)}${co(s.key).contact ? ' · ' + esc(co(s.key).contact) : ''}</span></li>`).join('')}</ul>` : '<p class="muted" style="margin:0">Rien de prévu. Fixez une date de relance dans la fiche d\'une entreprise.</p>');
   const rows = all.filter((s) => s.st !== 'cold' && (!f || (f === 'none' ? !s.st : s.st === f)) && (!q || norm(s.name).includes(q))).sort((a, b) => b.score - a.score).slice(0, 300);
-  $('#ctab tbody').innerHTML = rows.map((s) => `<tr><td><button class="co" data-co="${esc(s.key)}">${esc(s.name)}</button></td><td><div class="score"><i style="width:${Math.max(4, s.score * 0.8)}px"></i><span class="small">${s.score}</span></div></td><td>${s.n}${s.old ? ` <span class="small st-warm">(${s.old} de 3 sem.+)</span>` : ''}</td><td><span class="st st-${s.st}">${esc(ST[s.st])}</span></td><td>${co(s.key).next_follow ? frD(co(s.key).next_follow) : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Aucune entreprise.</td></tr>';
+  $('#ctab tbody').innerHTML = rows.map((s) => `<tr><td><button class="co" data-co="${esc(s.key)}">${esc(s.name)}</button></td><td><div class="score"><i style="width:${Math.max(4, s.score * 0.8)}px"></i><span class="small">${s.score}</span></div></td><td>${s.n}${s.old ? ` <span class="small st-warm">(${s.old} de 3 sem.+)</span>` : ''}</td><td><span class="st st-${s.st}">${esc(ST[s.st])}</span></td><td class="tel">${phoneCell(s.key)}</td><td>${co(s.key).next_follow ? frD(co(s.key).next_follow) : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Aucune entreprise.</td></tr>';
   const cold = all.filter((s) => s.st === 'cold');
   $('#coldS').textContent = 'Entreprises cold (' + cold.length + ')';
   $('#coldList').innerHTML = cold.map((s) => `<div class="srow"><button class="co" data-co="${esc(s.key)}">${esc(s.name)}</button><span class="small muted">${s.old ? s.old + ' annonce(s) de 3 sem.+ : visible dans les annonces' : 'masquée'}</span></div>`).join('');
@@ -328,7 +342,7 @@ async function onCv(f) {
   try { const t = await fileText(f); if (t.trim().length < 80) throw new Error('Texte illisible : le PDF est peut-être une image scannée.'); await matchCv(t, f.name, null); }
   catch (e) { $('#cvmsg').textContent = e.message || String(e); }
 }
-$('#cvin').onchange = (e) => onCv(e.target.files[0]);
+$('#cvin').onchange = async (e) => { await onCv(e.target.files[0]); e.target.value = ''; };
 const dz = $('#drop'); dz.ondragover = (e) => { e.preventDefault(); dz.classList.add('over'); }; dz.ondragleave = () => dz.classList.remove('over'); dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove('over'); onCv(e.dataTransfer.files[0]); };
 function renderCvList() {
   $('#cvlist').innerHTML = [...S.cvs.values()].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || '')).map((c) => `<button data-cv="${esc(c.id)}" aria-pressed="${c.id === cvSel}"><b>${esc(c.name)}</b><br><span class="small muted">${esc(c.profile?.title || c.file)} · ${(c.matches || []).length} annonces</span></button>`).join('') || '<p class="muted small">Aucun CV importé.</p>';
@@ -356,9 +370,10 @@ document.addEventListener('click', async (e) => {
   else if (d.hide) { const j = S.jobs.get(d.hide); if (j) { j.hidden = true; renderAll(); await sb.from('radar_jobs').update({ hidden: true }).eq('id', d.hide); } }
   else if (d.dels) { S.searches.delete(d.dels); renderSearches(); await sb.from('radar_searches').delete().eq('id', d.dels); }
   else if (d.cv) { cvSel = d.cv; renderCvList(); }
+  else if (d.findphone) { t.disabled = true; t.textContent = 'Recherche…'; try { if (!(await findPhone(d.findphone))) { t.textContent = 'Introuvable'; } } catch (err) { t.disabled = false; t.textContent = 'Réessayer'; $('#phM').textContent = 'Recherche impossible : ' + err.message; } }
   else if (d.cvsearch) { t.disabled = true; await searchForCv(d.cvsearch); }
   else if (d.rematch) { const c = S.cvs.get(d.rematch); if (c) matchCv(c.text || '', c.file || c.name, c.id); }
-  else if (d.delcv) { S.cvs.delete(d.delcv); cvSel = null; renderCvList(); await sb.from('radar_cvs').delete().eq('id', d.delcv); }
+  else if (d.delcv) { $('#cvmsg').textContent = ''; S.cvs.delete(d.delcv); cvSel = null; renderCvList(); await sb.from('radar_cvs').delete().eq('id', d.delcv); }
 });
 document.addEventListener('change', (e) => { const k = e.target.dataset?.st; if (k !== undefined) setStatus(k, e.target.value); });
 $('#ov').addEventListener('click', (e) => { if (e.target.id === 'ov') closeDr(); });
@@ -366,6 +381,16 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDr(); });
 const bindF = (id, key, ev = 'input') => $(id).addEventListener(ev, (e) => { F[key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; F.limit = 120; renderJobs(); });
 bindF('#fq', 'q'); bindF('#fsrc', 'src', 'change'); bindF('#fcan', 'can', 'change'); bindF('#fvert', 'vert', 'change'); bindF('#fage', 'age', 'change'); bindF('#fst', 'st', 'change'); bindF('#fag', 'ag', 'change');
 $('#moreB').onclick = () => { F.limit += 120; renderJobs(); };
+$('#phB').onclick = async () => {
+  const b = $('#phB'), todo = coStats().filter((x) => !isAg(x.name) && x.st !== 'cold' && !co(x.key).phone && !(co(x.key).hist || []).some((h) => /introuvable/.test(h.t))).sort((a, b2) => b2.score - a.score).slice(0, 15);
+  if (!todo.length) { $('#phM').textContent = 'Toutes les entreprises prioritaires ont déjà un numéro (ou aucun n\'a été trouvé).'; return; }
+  b.disabled = true; let ok = 0;
+  for (const [i, x] of todo.entries()) {
+    $('#phM').textContent = `Recherche ${i + 1}/${todo.length} : ${x.name}…`;
+    try { if (await findPhone(x.key)) ok++; } catch (err) { $('#phM').textContent = 'Arrêt : ' + err.message; b.disabled = false; return; }
+  }
+  $('#phM').textContent = `${ok} numéro(s) trouvé(s) sur ${todo.length}. Vérifiez-les avant d'appeler.`; b.disabled = false;
+};
 $('#cq').oninput = renderCos; $('#cst').onchange = renderCos;
 $('#outB').onclick = async () => { try { sessionStorage.removeItem('tf_admin'); } catch {} await sb.auth.signOut(); if (LOGIN_URL) location.href = '/admin'; else location.reload(); };
 
