@@ -138,6 +138,13 @@ function hrCell(k) {
   if (!name && !mail) return `<button data-hrcontact="${esc(k)}" data-quick="1" class="small">Chercher</button>`;
   return `${name ? esc(name) : ''}${name && mail ? '<br>' : ''}${mail ? `<a href="mailto:${esc(mail)}">${esc(mail)}</a>` : ''}`;
 }
+// Ligne « contact RH » sous une annonce correspondante (onglet Candidats).
+function hrLine(k) {
+  const c = co(k), a = adContacts(k)[0];
+  const name = c.contact || a?.name, mail = c.email || a?.email || (c.hr_emails || [])[0], tel = c.phone || a?.phone;
+  if (!name && !mail && !tel) return `<button data-hrcontact="${esc(k)}" data-quick="1">Chercher le contact RH</button>`;
+  return `<span class="small"><b>Contact RH :</b> ${[name ? esc(name) : '', mail ? `<a href="mailto:${esc(mail)}">${esc(mail)}</a>` : '', tel ? `<a href="${esc(telHref(tel))}">${esc(tel)}</a>` : ''].filter(Boolean).join(' · ')}</span>`;
+}
 async function findHr(k, btn) {
   const c = co(k), s = coStats().find((x) => x.key === k);
   const { data, error } = await sb.functions.invoke(FN_SEARCH, { body: { action: 'contact', company: c.name || s?.name || k, website: c.website || '' } });
@@ -396,7 +403,7 @@ function renderCv() {
 <div class="bar" style="margin:10px 0 0"><button class="pri" data-tfcv="${esc(c.id)}">${p.tfcv ? 'Ouvrir le CV TalentFlux' : 'Créer le CV TalentFlux'}</button>${p.tfcv ? `<button data-tfcvnew="${esc(c.id)}">Régénérer</button>` : ''}<select id="tfacc" aria-label="Couleur du CV">${Object.keys(ACCENTS).map((k) => `<option${k === (p.tfaccent || 'bleu') ? ' selected' : ''}>${k}</option>`).join('')}</select><button data-rematch="${esc(c.id)}">Relancer le matching</button><button data-delcv="${esc(c.id)}">Supprimer ce CV</button><span class="small muted">Matching du ${frD((c.matched_at || '').slice(0, 10))}</span></div></div>
 ${p.error ? `<p class="small" style="color:var(--hot)">Claude n'a pas pu lire ce CV (${esc(p.error)}). Vérifiez que la fonction « ai » est déployée dans Supabase, puis relancez le matching.</p>` : ''}
 ${(p.searches || []).length ? `<div class="prof"><b>Recherches suggérées pour ce profil</b><div class="chips">${p.searches.map((q) => `<span class="chip">${esc(q)}</span>`).join('')}</div><div class="bar" style="margin:10px 0 0"><button class="pri" data-cvsearch="${esc(c.id)}">Chercher ces postes maintenant</button><span class="small muted">Ajoutées aussi à la mise à jour quotidienne.</span></div></div>` : ''}
-<h3 style="font-size:20px">Annonces correspondantes</h3>${ms.map((m) => `<div class="m"><div class="pc">${esc(m.score)}</div><div><b>${okUrl(m.j.url) ? `<a href="${esc(m.j.url)}" target="_blank" rel="noopener">${esc(m.j.title)}</a>` : esc(m.j.title)}</b><div class="meta"><button class="co" data-co="${esc(m.j.company_key)}">${esc(m.j.company)}</button><span>${esc(m.j.location || '')}</span><span>${frD(m.j.posted_at)}</span>${co(m.j.company_key).status ? `<span class="st st-${co(m.j.company_key).status}">${esc(ST[co(m.j.company_key).status])}</span>` : ''}</div><p class="small" style="margin:4px 0">${esc(m.why)}</p><button data-pitchc="${esc(m.j.company_key)}">E-mail : présenter ce candidat</button></div></div>`).join('') || '<p class="muted">Aucune annonce pertinente pour l\'instant.</p>'}`;
+<h3 style="font-size:20px">Annonces correspondantes</h3>${ms.map((m) => `<div class="m"><div class="pc">${esc(m.score)}</div><div><b>${okUrl(m.j.url) ? `<a href="${esc(m.j.url)}" target="_blank" rel="noopener">${esc(m.j.title)}</a>` : esc(m.j.title)}</b><div class="meta"><button class="co" data-co="${esc(m.j.company_key)}">${esc(m.j.company)}</button><span>${esc(m.j.location || '')}</span><span>${frD(m.j.posted_at)}</span>${co(m.j.company_key).status ? `<span class="st st-${co(m.j.company_key).status}">${esc(ST[co(m.j.company_key).status])}</span>` : ''}</div><p class="small" style="margin:4px 0">${esc(m.why)}</p><div class="bar" style="margin:6px 0 0">${hrLine(m.j.company_key)}</div><button data-pitchc="${esc(m.j.company_key)}">E-mail : présenter ce candidat</button></div></div>`).join('') || '<p class="muted">Aucune annonce pertinente pour l\'instant.</p>'}`;
 }
 
 /* ---------- CV au format TalentFlux ---------- */
@@ -440,8 +447,8 @@ document.addEventListener('click', async (e) => {
   else if (d.cv) { cvSel = d.cv; renderCvList(); }
   else if (d.hrcontact) {
     t.disabled = true; const old = t.textContent; t.textContent = 'Recherche… (jusqu\'à 2 min)';
-    try { const r = await findHr(d.hrcontact, t); if (!d.quick) openCo(d.hrcontact); else t.textContent = (r.emails || []).length ? 'Trouvé' : 'Rien trouvé'; }
-    catch (err) { t.disabled = false; t.textContent = old; const m = $('#hrm') || $('#phM'); if (m) m.textContent = err.message; }
+    try { const r = await findHr(d.hrcontact, t); if (!d.quick) openCo(d.hrcontact); else { t.textContent = (r.emails || []).length || (r.phones || []).length ? 'Trouvé' : 'Rien trouvé sur le site'; if (location.hash === '#candidats') renderCv(); } }
+    catch (err) { t.disabled = false; t.textContent = old; const m = location.hash === '#candidats' ? $('#cvmsg') : ($('#hrm') || $('#phM')); if (m) m.textContent = 'Contact RH : ' + err.message; }
   }
   else if (d.findphone) { t.disabled = true; t.textContent = 'Recherche…'; try { if (!(await findPhone(d.findphone))) { t.textContent = 'Introuvable'; } } catch (err) { t.disabled = false; t.textContent = 'Réessayer'; $('#phM').textContent = 'Recherche impossible : ' + err.message; } }
   else if (d.tfcv) openTfcv(d.tfcv, false);
