@@ -1,5 +1,5 @@
 // À coller dans Supabase > Edge Functions > nouvelle fonction nommée « search-now »
-// Recherche immédiate par titre de poste (Indeed via Apify), appelée depuis le bouton « Chercher ».
+// Recherche immédiate (Indeed + jobs.ch/jobup.ch via Apify) et recherche de contacts RH d'une entreprise.
 // Secret : APIFY_TOKEN.
 
 // ---- Sources Apify et normalisation (copie de radar/scripts/sources.mjs) ----
@@ -23,9 +23,14 @@ const SOURCES = {
     input: (q, loc) => ({ keywords: q, location: isBroad(loc) ? 'Switzerland' : `${loc}, Switzerland`, maxResults: isBroad(loc) ? 60 : 30, expandSearch: false, scrapeDetails: false, runTimeLimitSecs: 150 }),
   },
   'jobs.ch': {
-    // Couvre jobs.ch et jobup.ch en une seule exécution ; la source exacte est lue sur chaque annonce.
-    actor: 'mftira~swiss-jobs-scraper',
-    input: (q, loc) => ({ searchQueries: [q], location: where(loc), sites: ['jobup.ch', 'jobs.ch'], maxResults: isBroad(loc) ? 60 : 30 }),
+    // jobs.ch + jobup.ch : donne aussi la personne de contact RH écrite dans l'annonce, et exclut les agences.
+    actor: 'topapi~jobs-ch-scraper',
+    input: (q, loc) => ({
+      searchQueries: [q],
+      ...(isBroad(loc) ? { cantons: ['VD', 'GE', 'FR', 'VS', 'NE', 'JU'] } : { locations: [loc] }),
+      sites: ['jobup.ch', 'jobs.ch'], companyFilter: 'exclude-hr', includeDetails: true, extractContacts: true,
+      descriptionFormat: 'text', descriptionMaxLength: 1500, language: 'fr', sortBy: 'date', maxItems: isBroad(loc) ? 60 : 30,
+    }),
   },
 };
 
@@ -93,6 +98,30 @@ function canton(loc) {
   return null;
 }
 
+// ---- Contacts : lecture tolérante, quel que soit le nom exact des champs renvoyés ----
+const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+const BAD_EMAIL = /noreply|no-reply|example\.|sentry|wixpress|@2x|\.(png|jpe?g|gif|svg|webp)$/i;
+function walk(o, out = [], key = '') {
+  if (o == null) return out;
+  if (typeof o === 'string') out.push([key, o]);
+  else if (Array.isArray(o)) o.forEach((v) => walk(v, out, key));
+  else if (typeof o === 'object') for (const [k, v] of Object.entries(o)) walk(v, out, k);
+  return out;
+}
+function rankEmails(list) {
+  const score = (e) => (/^(rh|hr|jobs?|career|careers|carriere|carrieres|recrutement|recruiting|recruitment|emploi|emplois|personal|talent|people|bewerbung|stellen)[._@-]/i.test(e) ? 3 : /^(info|contact|office|admin|hello|bonjour|mail)[._@-]/i.test(e) ? 1 : 2);
+  return [...new Set(list.map((e) => e.toLowerCase()).filter((e) => !BAD_EMAIL.test(e)))].sort((a, b) => score(b) - score(a));
+}
+function contactsOf(item) {
+  const strs = walk(item);
+  const emails = rankEmails(strs.filter(([k]) => /mail/i.test(k)).flatMap(([, v]) => v.match(EMAIL_RE) || []));
+  const phones = [...new Set(strs.filter(([k, v]) => /phone|tel/i.test(k) && /^[+0(][\d\s().\/-]{8,}$/.test(v.trim())).map(([, v]) => v.trim()))];
+  let name = strs.find(([k, v]) => /^(contact_?person|contactName|contact_?name|recruiter|recruiterName|contactFullName)$/i.test(k) && v.length < 70 && !v.includes('@'))?.[1] || '';
+  const c = item && typeof item.contact === 'object' ? item.contact : null;
+  if (!name && c) name = c.name || c.fullName || [c.firstName, c.lastName].filter(Boolean).join(' ') || '';
+  return { name: name.trim(), emails, phones };
+}
+
 function normalize(item, defaultSource, q) {
   const title = pick(item, ['title', 'positionName', 'jobTitle', 'position', 'name']);
   const company = pick(item, ['company', 'companyName', 'company_name', 'employer', 'employerName', 'hiringOrganization', 'company.name']);
@@ -108,13 +137,15 @@ function normalize(item, defaultSource, q) {
     company: (company || 'Entreprise inconnue').trim(),
     company_key: companyKey(company || 'Entreprise inconnue'),
     location: location || null,
-    canton: canton(location),
+    canton: (/^[A-Z]{2}$/.test(String(item.canton || '')) ? item.canton : null) || canton(location),
     source,
     url,
     posted_at: parsePosted(pick(item, ['postedAt', 'postedDate', 'datePosted', 'publicationDate', 'publishedAt', 'pubDate', 'postingDate', 'date', 'postedText', 'posted'])),
     job_type: pick(item, ['jobType', 'employmentType', 'workload', 'contractType', 'job_type']) || null,
     description: desc ? desc.slice(0, 1500) : null,
     queries: [q],
+    ...(() => { const c = contactsOf(item); return { contact_name: c.name || null, contact_email: c.emails[0] || null, contact_phone: c.phones[0] || null }; })(),
+    apply_url: pick(item, ['applyUrl', 'applicationUrl', 'application.url', 'applyLink', 'applicationLink']) || null,
   };
 }
 
@@ -128,6 +159,19 @@ const cors = {
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
+async function runActor(actor: string, input: unknown, timeout: number) {
+  const r = await fetch(`https://api.apify.com/v2/acts/${actor}/run-sync-get-dataset-items?timeout=${timeout}&clean=true`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Deno.env.get('APIFY_TOKEN')}` },
+    body: JSON.stringify(input),
+  });
+  if (!r.ok) throw new Error(`Apify ${actor} ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  const items = await r.json();
+  return Array.isArray(items) ? items : [];
+}
+
+const HR_TITLE = /\b(rh|hr|human|ressources humaines|people|talent|recrut|recruit|personal|personnel)\b/i;
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
@@ -136,36 +180,54 @@ Deno.serve(async (req) => {
     });
     const { data: member } = await sb.from('radar_members').select('email').maybeSingle();
     if (!member) return json({ error: 'Accès réservé aux membres.' }, 403);
+    const body = await req.json();
 
-    const { q, loc = 'Suisse romande', source = 'Indeed' } = await req.json();
+    // ---- Contact RH d'une entreprise : site web (profil jobs.ch si besoin), puis e-mails / téléphones / personnes RH publiés sur le site ----
+    if (body.action === 'contact') {
+      const company = String(body.company ?? '').slice(0, 120);
+      let website = String(body.website ?? '').trim();
+      if (!website && company) {
+        const rows = await runActor('topapi~jobs-ch-scraper', { mode: 'companies', searchQueries: [company], companyNames: [company], maxItems: 1 }, 60).catch(() => []);
+        const w = rows.flatMap((r) => walk(r)).find(([k, v]) => /website|homepage|^url$|companyUrl/i.test(k) && /^https?:\/\//.test(v) && !/jobs\.ch|jobup\.ch/.test(v));
+        website = w ? w[1] : '';
+      }
+      if (!website) return json({ error: "Site web introuvable : ajoutez l'adresse du site dans la fiche de l'entreprise, puis relancez." }, 404);
+      const rows = await runActor('akhil_rajesh~contact-details-scraper', { websites: [website], maxPagesPerSite: 10, includePeople: true, defaultPhoneCountry: 'CH' }, 90);
+      const all = rows.flatMap((r) => walk(r));
+      const emails = rankEmails(all.flatMap(([, v]) => v.match(EMAIL_RE) || [])).slice(0, 8);
+      const phones = [...new Set(all.filter(([k, v]) => /phone|tel/i.test(k) && /^[+0(][\d\s().\/-]{8,}$/.test(v.trim())).map(([, v]) => v.trim()))].slice(0, 4);
+      const people = rows.flatMap((r) => (Array.isArray(r.people) ? r.people : []))
+        .map((p) => ({ name: String(p.name ?? p.fullName ?? '').trim(), title: String(p.title ?? p.role ?? p.position ?? '').trim() }))
+        .filter((p) => p.name && HR_TITLE.test(p.title)).slice(0, 5);
+      return json({ website, emails, phones, people });
+    }
+
+    // ---- Recherche immédiate : Indeed + jobs.ch/jobup.ch en parallèle ----
+    const { q, loc = 'Suisse romande' } = body;
     if (!q) return json({ error: 'Titre manquant' }, 400);
-    const src = SOURCES[source as keyof typeof SOURCES];
-    if (!src) return json({ error: 'Source inconnue' }, 400);
-
-    const r = await fetch(`https://api.apify.com/v2/acts/${src.actor}/run-sync-get-dataset-items?timeout=120&clean=true`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Deno.env.get('APIFY_TOKEN')}` },
-      body: JSON.stringify(src.input(q, loc)),
-    });
-    if (!r.ok) return json({ error: `Apify ${r.status}: ${(await r.text()).slice(0, 200)}` }, 502);
-    const items = await r.json();
-
+    const names = (Array.isArray(body.sources) ? body.sources : [body.source ?? 'Indeed', 'jobs.ch']).filter((n: string) => n in SOURCES);
+    const settled = await Promise.allSettled(names.map((n: string) => runActor(SOURCES[n as keyof typeof SOURCES].actor, SOURCES[n as keyof typeof SOURCES].input(q, loc), 110).then((items) => ({ n, items }))));
+    const errors = settled.filter((x) => x.status === 'rejected').map((x) => String((x as PromiseRejectedResult).reason?.message ?? x));
     const { data: ex } = await sb.from('radar_jobs').select('id');
     const known = new Set((ex ?? []).map((j: { id: string }) => j.id));
     const today = new Date().toISOString().slice(0, 10);
     const seen = new Set<string>();
     const jobs = [];
-    for (const it of Array.isArray(items) ? items : []) {
-      const j = normalize(it, source, `${q} · ${loc}`);
-      if (!j || seen.has(j.id) || !keepJob(j, loc)) continue;
-      seen.add(j.id);
-      jobs.push({ ...j, last_seen: today });
+    for (const x of settled) {
+      if (x.status !== 'fulfilled') continue;
+      for (const it of x.value.items) {
+        const j = normalize(it, x.value.n, `${q} · ${loc}`);
+        if (!j || seen.has(j.id) || !keepJob(j, loc)) continue;
+        seen.add(j.id);
+        jobs.push({ ...j, last_seen: today });
+      }
     }
     if (jobs.length) {
       const { error } = await sb.from('radar_jobs').upsert(jobs, { onConflict: 'id' });
       if (error) return json({ error: error.message }, 500);
     }
-    return json({ found: jobs.length, added: jobs.filter((j) => !known.has(j.id)).length });
+    if (!jobs.length && errors.length) return json({ error: errors.join(' | ') }, 502);
+    return json({ found: jobs.length, added: jobs.filter((j) => !known.has(j.id)).length, errors });
   } catch (e) {
     return json({ error: (e as Error).message }, 500);
   }

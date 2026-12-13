@@ -90,7 +90,7 @@ function jobRow(g) {
   const links = g.urls.map(([s, u]) => (okUrl(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(s)}</a>` : esc(s))).join(' · ');
   const u0 = okUrl(g.urls[0][1]);
   return `<article class="job"><div><h3>${u0 ? `<a href="${esc(u0)}" target="_blank" rel="noopener">${esc(g.title)}</a>` : esc(g.title)}</h3>
-<div class="meta"><button class="co" data-co="${esc(g.company_key)}">${esc(g.company)}</button><span>${esc(g.location || '')}</span>${co(g.company_key).phone ? `<a class="tel" href="${esc(telHref(co(g.company_key).phone))}">${esc(co(g.company_key).phone)}</a>` : ''}<span>${g.posted_at ? 'publiée le ' + frD(g.posted_at) + (a != null ? ' · ' + a + ' j' : '') : ''}</span><span>${links}</span></div>
+<div class="meta"><button class="co" data-co="${esc(g.company_key)}">${esc(g.company)}</button><span>${esc(g.location || '')}</span>${g.contact_name ? `<span>Contact : ${esc(g.contact_name)}</span>` : ''}${co(g.company_key).phone ? `<a class="tel" href="${esc(telHref(co(g.company_key).phone))}">${esc(co(g.company_key).phone)}</a>` : ''}<span>${g.posted_at ? 'publiée le ' + frD(g.posted_at) + (a != null ? ' · ' + a + ' j' : '') : ''}</span><span>${links}</span></div>
 <div class="chips">${isNew(g) ? '<span class="chip new">Nouvelle</span>' : ''}${isOld(g) ? `<span class="chip old">Ouverte depuis ${Math.floor(a / 7)} sem.</span>` : ''}${st === 'cold' ? '<span class="chip relance">Cold à relancer : poste toujours ouvert</span>' : ''}${st && st !== 'cold' ? `<span class="chip st st-${st}">${esc(ST[st])}</span>` : ''}${verts(g.title).map((v) => `<span class="chip">${esc(v)}</span>`).join('')}${g.job_type && g.job_type !== 'N/A' ? `<span class="chip">${esc(g.job_type)}</span>` : ''}${isAg(g.company) ? '<span class="chip">Agence</span>' : ''}</div></div>
 <div class="acts">${stSel(g.company_key)}<button data-pitch="${esc(g.company_key)}">E-mail</button><button data-hide="${esc(g.id)}" aria-label="Masquer cette annonce">Masquer</button></div></article>`;
 }
@@ -121,6 +121,35 @@ function coStats() {
   for (const [k, c] of S.cos) if (!m.has(k)) m.set(k, { key: k, name: c.name || k, n: 0, old: 0, newN: 0, offers: [] });
   return [...m.values()].map((s) => { const st = co(s.key).status || ''; s.st = st; s.score = Math.min(100, s.n * 14 + s.old * 16 + s.newN * 8 + (st === 'hot' ? 30 : st === 'warm' ? 15 : 0)); return s; });
 }
+// Contacts RH écrits dans les annonces (jobs.ch / jobup.ch) d'une entreprise.
+function adContacts(k) {
+  const seen = new Set(), out = [];
+  for (const j of S.jobs.values()) {
+    if (j.company_key !== k || !(j.contact_name || j.contact_email || j.contact_phone)) continue;
+    const key = (j.contact_name || '') + (j.contact_email || '') + (j.contact_phone || '');
+    if (seen.has(key)) continue; seen.add(key);
+    out.push({ name: j.contact_name, email: j.contact_email, phone: j.contact_phone, job: j.title });
+  }
+  return out;
+}
+function hrCell(k) {
+  const c = co(k), a = adContacts(k)[0];
+  const name = c.contact || a?.name, mail = c.email || a?.email || (c.hr_emails || [])[0];
+  if (!name && !mail) return `<button data-hrcontact="${esc(k)}" data-quick="1" class="small">Chercher</button>`;
+  return `${name ? esc(name) : ''}${name && mail ? '<br>' : ''}${mail ? `<a href="mailto:${esc(mail)}">${esc(mail)}</a>` : ''}`;
+}
+async function findHr(k, btn) {
+  const c = co(k), s = coStats().find((x) => x.key === k);
+  const { data, error } = await sb.functions.invoke(FN_SEARCH, { body: { action: 'contact', company: c.name || s?.name || k, website: c.website || '' } });
+  if (error || data?.error) throw new Error(data?.error || (await error.context?.json?.().catch(() => null))?.error || error.message);
+  const p = data.people?.[0];
+  const patch = { website: data.website || c.website || null, hr_emails: data.emails || [] };
+  if (!c.email && data.emails?.[0]) patch.email = data.emails[0];
+  if (!c.phone && data.phones?.[0]) patch.phone = data.phones[0];
+  if (!c.contact && p) patch.contact = p.title ? `${p.name}, ${p.title}` : p.name;
+  await saveCo(k, patch, `Contacts RH (site ${data.website}) : ${(data.emails || []).length} e-mail(s), ${(data.people || []).length} personne(s) RH`);
+  return data;
+}
 const telHref = (p) => 'tel:' + String(p).replace(/[^\d+]/g, '');
 function phoneCell(k) {
   const p = co(k).phone;
@@ -140,7 +169,7 @@ function renderCos() {
   const due = all.filter((s) => { const c = co(s.key); return c.next_follow && c.next_follow <= t && s.st !== 'cold'; }).sort((a, b) => co(a.key).next_follow.localeCompare(co(b.key).next_follow));
   $('#todo').innerHTML = `<h2>À relancer aujourd'hui</h2>` + (due.length ? `<ul>${due.map((s) => `<li><button class="co" data-co="${esc(s.key)}">${esc(s.name)}</button> <span class="small muted">prévu le ${frD(co(s.key).next_follow)}${co(s.key).contact ? ' · ' + esc(co(s.key).contact) : ''}</span></li>`).join('')}</ul>` : '<p class="muted" style="margin:0">Rien de prévu. Fixez une date de relance dans la fiche d\'une entreprise.</p>');
   const rows = all.filter((s) => s.st !== 'cold' && (!f || (f === 'none' ? !s.st : s.st === f)) && (!q || norm(s.name).includes(q))).sort((a, b) => b.score - a.score).slice(0, 300);
-  $('#ctab tbody').innerHTML = rows.map((s) => `<tr><td><button class="co" data-co="${esc(s.key)}">${esc(s.name)}</button></td><td><div class="score"><i style="width:${Math.max(4, s.score * 0.8)}px"></i><span class="small">${s.score}</span></div></td><td>${s.n}${s.old ? ` <span class="small st-warm">(${s.old} de 3 sem.+)</span>` : ''}</td><td><span class="st st-${s.st}">${esc(ST[s.st])}</span></td><td class="tel">${phoneCell(s.key)}</td><td>${co(s.key).next_follow ? frD(co(s.key).next_follow) : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Aucune entreprise.</td></tr>';
+  $('#ctab tbody').innerHTML = rows.map((s) => `<tr><td><button class="co" data-co="${esc(s.key)}">${esc(s.name)}</button></td><td><div class="score"><i style="width:${Math.max(4, s.score * 0.8)}px"></i><span class="small">${s.score}</span></div></td><td>${s.n}${s.old ? ` <span class="small st-warm">(${s.old} de 3 sem.+)</span>` : ''}</td><td><span class="st st-${s.st}">${esc(ST[s.st])}</span></td><td class="tel">${phoneCell(s.key)}</td><td class="small">${hrCell(s.key)}</td><td>${co(s.key).next_follow ? frD(co(s.key).next_follow) : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Aucune entreprise.</td></tr>';
   const cold = all.filter((s) => s.st === 'cold');
   $('#coldS').textContent = 'Entreprises cold (' + cold.length + ')';
   $('#coldList').innerHTML = cold.map((s) => `<div class="srow"><button class="co" data-co="${esc(s.key)}">${esc(s.name)}</button><span class="small muted">${s.old ? s.old + ' annonce(s) de 3 sem.+ : visible dans les annonces' : 'masquée'}</span></div>`).join('');
@@ -159,8 +188,10 @@ function renderAll() { fillSelects(); renderJobs(); renderCos(); kpis(); renderS
 function toast(m) { $('#lmsg').textContent = m; }
 async function saveCo(k, patch, histTxt) {
   const cur = { ...co(k) }, g = groups().find((x) => x.company_key === k);
-  const data = { key: k, name: cur.name || g?.company || k, status: cur.status || '', contact: cur.contact || null, email: cur.email || null, phone: cur.phone || null, kind: cur.kind || 'etablie', next_follow: cur.next_follow || null, notes: cur.notes || null, hist: cur.hist || [], ...patch, updated_at: new Date().toISOString() };
+  const data = { key: k, name: cur.name || g?.company || k, status: cur.status || '', contact: cur.contact || null, email: cur.email || null, phone: cur.phone || null, kind: cur.kind || 'etablie', next_follow: cur.next_follow || null, notes: cur.notes || null, hist: cur.hist || [], website: cur.website || null, hr_emails: cur.hr_emails || [], ...patch, updated_at: new Date().toISOString() };
   if (data.next_follow === '') data.next_follow = null;
+  if (data.website === '') data.website = null;
+  if (data.website && !/^https?:\/\//.test(data.website)) data.website = 'https://' + data.website;
   if (histTxt) data.hist = [{ d: today(), t: histTxt }, ...(cur.hist || [])].slice(0, 60);
   S.cos.set(k, data); renderAll();
   const { error } = await sb.from('radar_companies').upsert(data);
@@ -184,10 +215,15 @@ function openCo(k) {
 <form id="coF"><label>Contact (nom, fonction)<input name="contact" value="${esc(c.contact || '')}"></label>
 <label>E-mail<input name="email" type="email" value="${esc(c.email || '')}"></label>
 <label>Téléphone<input name="phone" value="${esc(c.phone || '')}"></label>
+<label>Site web<input name="website" value="${esc(c.website || '')}" placeholder="https://…"></label>
 <label>Type d'entreprise (pour le tarif)<select name="kind"><option value="etablie"${c.kind !== 'startup' ? ' selected' : ''}>Établie · 10 % du salaire annuel brut</option><option value="startup"${c.kind === 'startup' ? ' selected' : ''}>Start-up · forfait CHF 5'000</option></select></label>
 <label>Prochaine relance<input name="next_follow" type="date" value="${esc(c.next_follow || '')}"></label>
 <label>Notes<textarea name="notes">${esc(c.notes || '')}</textarea></label>
 <button class="pri" style="margin-top:10px">Enregistrer</button> <button type="button" data-pitch="${esc(k)}">Rédiger un e-mail de prospection</button></form>
+<h3 style="margin-top:22px;font-size:19px">Contacts RH</h3>
+${adContacts(k).map((a) => `<p style="margin:6px 0">${a.name ? `<b>${esc(a.name)}</b>` : 'Contact'}${a.phone ? ` · <a href="${esc(telHref(a.phone))}">${esc(a.phone)}</a>` : ''}${a.email ? ` · <a href="mailto:${esc(a.email)}">${esc(a.email)}</a>` : ''}<br><span class="small muted">indiqué dans l'annonce « ${esc(a.job)} »</span></p>`).join('') || '<p class="small muted" style="margin:6px 0">Aucun contact indiqué dans les annonces jobs.ch / jobup.ch.</p>'}
+${(c.hr_emails || []).length ? `<p style="margin:6px 0"><span class="small muted">Sur le site${c.website && okUrl(c.website) ? ` <a href="${esc(c.website)}" target="_blank" rel="noopener">${esc(c.website.replace(/^https?:\/\//, ''))}</a>` : ''} :</span><br>${c.hr_emails.map((e) => `<a href="mailto:${esc(e)}">${esc(e)}</a>`).join(' · ')}</p>` : ''}
+<p><button data-hrcontact="${esc(k)}">Chercher le contact RH sur le site de l'entreprise</button> <span class="small muted" id="hrm"></span></p>
 <h3 style="margin-top:22px;font-size:19px">Annonces</h3>${s.offers.map((g) => `<p style="margin:8px 0">${okUrl(g.url) ? `<a href="${esc(g.url)}" target="_blank" rel="noopener">${esc(g.title)}</a>` : esc(g.title)}<br><span class="small muted">${esc(g.location || '')} · ${esc(g.source)} · ${frD(g.posted_at)}${isOld(g) ? ' · ouverte depuis ' + age(g.posted_at) + ' j' : ''}</span></p>`).join('') || '<p class="muted">Aucune annonce en cours.</p>'}
 <h3 style="margin-top:18px;font-size:19px">Historique</h3><ul class="hist">${(c.hist || []).map((h) => `<li><span class="muted">${frD(h.d)}</span> · ${esc(h.t)}</li>`).join('') || '<li class="muted">Aucun échange noté.</li>'}</ul>
 <form id="hF" class="bar" style="margin-top:8px"><input name="t" placeholder="Noter un échange (appel, e-mail…)" aria-label="Noter un échange"><button>Ajouter</button></form>`);
@@ -232,7 +268,7 @@ $('#liveF').onsubmit = async (e) => {
     const { data, error } = await sb.functions.invoke(FN_SEARCH, { body: { q, loc: l } });
     if (error || data?.error) throw new Error(data?.error || (await error.context?.json?.().catch(() => null))?.error || error.message);
     await loadJobs(); F.q = q; $('#fq').value = q; renderAll();
-    toast(data.found ? `${data.found} annonces trouvées, dont ${data.added} nouvelles. La liste est filtrée sur « ${q} ».` : 'Aucun résultat. Essayez un titre plus court ou un autre lieu.');
+    toast((data.found ? `${data.found} annonces trouvées (Indeed + jobs.ch/jobup), dont ${data.added} nouvelles. La liste est filtrée sur « ${q} ».` : 'Aucun résultat. Essayez un titre plus court ou un autre lieu.') + (data.errors?.length ? ' Une source a échoué : ' + data.errors[0].slice(0, 120) : ''));
   } catch (err) { toast('Recherche impossible : ' + err.message); }
   finally { $('#lgo').disabled = false; }
 };
@@ -261,8 +297,8 @@ $('#agS').onclick = async () => {
 
 /* ---------- export CSV ---------- */
 $('#expB').onclick = () => {
-  const rows = [['Entreprise', 'Statut', 'Annonces', 'Annonces 3 sem.+', 'Contact', 'E-mail', 'Téléphone', 'Prochaine relance', 'Notes']];
-  for (const s of coStats().filter((s) => !isAg(s.name)).sort((a, b) => b.score - a.score)) { const c = co(s.key); rows.push([s.name, ST[s.st], s.n, s.old, c.contact || '', c.email || '', c.phone || '', c.next_follow || '', (c.notes || '').replace(/\n/g, ' ')]); }
+  const rows = [['Entreprise', 'Statut', 'Annonces', 'Annonces 3 sem.+', 'Contact', 'E-mail', 'Téléphone', 'Contact RH (annonce)', 'E-mails RH (site)', 'Site web', 'Prochaine relance', 'Notes']];
+  for (const s of coStats().filter((s) => !isAg(s.name)).sort((a, b) => b.score - a.score)) { const c = co(s.key); const a = adContacts(s.key)[0]; rows.push([s.name, ST[s.st], s.n, s.old, c.contact || '', c.email || '', c.phone || '', a ? [a.name, a.email, a.phone].filter(Boolean).join(' / ') : '', (c.hr_emails || []).join(' '), c.website || '', c.next_follow || '', (c.notes || '').replace(/\n/g, ' ')]); }
   const csv = '﻿' + rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `talentflux-entreprises-${today()}.csv`; a.click();
 };
@@ -402,6 +438,11 @@ document.addEventListener('click', async (e) => {
   else if (d.hide) { const j = S.jobs.get(d.hide); if (j) { j.hidden = true; renderAll(); await sb.from('radar_jobs').update({ hidden: true }).eq('id', d.hide); } }
   else if (d.dels) { S.searches.delete(d.dels); renderSearches(); await sb.from('radar_searches').delete().eq('id', d.dels); }
   else if (d.cv) { cvSel = d.cv; renderCvList(); }
+  else if (d.hrcontact) {
+    t.disabled = true; const old = t.textContent; t.textContent = 'Recherche… (jusqu\'à 2 min)';
+    try { const r = await findHr(d.hrcontact, t); if (!d.quick) openCo(d.hrcontact); else t.textContent = (r.emails || []).length ? 'Trouvé' : 'Rien trouvé'; }
+    catch (err) { t.disabled = false; t.textContent = old; const m = $('#hrm') || $('#phM'); if (m) m.textContent = err.message; }
+  }
   else if (d.findphone) { t.disabled = true; t.textContent = 'Recherche…'; try { if (!(await findPhone(d.findphone))) { t.textContent = 'Introuvable'; } } catch (err) { t.disabled = false; t.textContent = 'Réessayer'; $('#phM').textContent = 'Recherche impossible : ' + err.message; } }
   else if (d.tfcv) openTfcv(d.tfcv, false);
   else if (d.tfcvnew) openTfcv(d.tfcvnew, true);

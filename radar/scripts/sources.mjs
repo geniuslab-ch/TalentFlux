@@ -18,9 +18,14 @@ export const SOURCES = {
     input: (q, loc) => ({ keywords: q, location: isBroad(loc) ? 'Switzerland' : `${loc}, Switzerland`, maxResults: isBroad(loc) ? 60 : 30, expandSearch: false, scrapeDetails: false, runTimeLimitSecs: 150 }),
   },
   'jobs.ch': {
-    // Couvre jobs.ch et jobup.ch en une seule exécution ; la source exacte est lue sur chaque annonce.
-    actor: 'mftira~swiss-jobs-scraper',
-    input: (q, loc) => ({ searchQueries: [q], location: where(loc), sites: ['jobup.ch', 'jobs.ch'], maxResults: isBroad(loc) ? 60 : 30 }),
+    // jobs.ch + jobup.ch : donne aussi la personne de contact RH écrite dans l'annonce, et exclut les agences.
+    actor: 'topapi~jobs-ch-scraper',
+    input: (q, loc) => ({
+      searchQueries: [q],
+      ...(isBroad(loc) ? { cantons: ['VD', 'GE', 'FR', 'VS', 'NE', 'JU'] } : { locations: [loc] }),
+      sites: ['jobup.ch', 'jobs.ch'], companyFilter: 'exclude-hr', includeDetails: true, extractContacts: true,
+      descriptionFormat: 'text', descriptionMaxLength: 1500, language: 'fr', sortBy: 'date', maxItems: isBroad(loc) ? 60 : 30,
+    }),
   },
 };
 
@@ -88,6 +93,30 @@ export function canton(loc) {
   return null;
 }
 
+// ---- Contacts : lecture tolérante, quel que soit le nom exact des champs renvoyés ----
+const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+const BAD_EMAIL = /noreply|no-reply|example\.|sentry|wixpress|@2x|\.(png|jpe?g|gif|svg|webp)$/i;
+function walk(o, out = [], key = '') {
+  if (o == null) return out;
+  if (typeof o === 'string') out.push([key, o]);
+  else if (Array.isArray(o)) o.forEach((v) => walk(v, out, key));
+  else if (typeof o === 'object') for (const [k, v] of Object.entries(o)) walk(v, out, k);
+  return out;
+}
+export function rankEmails(list) {
+  const score = (e) => (/^(rh|hr|jobs?|career|careers|carriere|carrieres|recrutement|recruiting|recruitment|emploi|emplois|personal|talent|people|bewerbung|stellen)[._@-]/i.test(e) ? 3 : /^(info|contact|office|admin|hello|bonjour|mail)[._@-]/i.test(e) ? 1 : 2);
+  return [...new Set(list.map((e) => e.toLowerCase()).filter((e) => !BAD_EMAIL.test(e)))].sort((a, b) => score(b) - score(a));
+}
+export function contactsOf(item) {
+  const strs = walk(item);
+  const emails = rankEmails(strs.filter(([k]) => /mail/i.test(k)).flatMap(([, v]) => v.match(EMAIL_RE) || []));
+  const phones = [...new Set(strs.filter(([k, v]) => /phone|tel/i.test(k) && /^[+0(][\d\s().\/-]{8,}$/.test(v.trim())).map(([, v]) => v.trim()))];
+  let name = strs.find(([k, v]) => /^(contact_?person|contactName|contact_?name|recruiter|recruiterName|contactFullName)$/i.test(k) && v.length < 70 && !v.includes('@'))?.[1] || '';
+  const c = item && typeof item.contact === 'object' ? item.contact : null;
+  if (!name && c) name = c.name || c.fullName || [c.firstName, c.lastName].filter(Boolean).join(' ') || '';
+  return { name: name.trim(), emails, phones };
+}
+
 export function normalize(item, defaultSource, q) {
   const title = pick(item, ['title', 'positionName', 'jobTitle', 'position', 'name']);
   const company = pick(item, ['company', 'companyName', 'company_name', 'employer', 'employerName', 'hiringOrganization', 'company.name']);
@@ -103,12 +132,14 @@ export function normalize(item, defaultSource, q) {
     company: (company || 'Entreprise inconnue').trim(),
     company_key: companyKey(company || 'Entreprise inconnue'),
     location: location || null,
-    canton: canton(location),
+    canton: (/^[A-Z]{2}$/.test(String(item.canton || '')) ? item.canton : null) || canton(location),
     source,
     url,
     posted_at: parsePosted(pick(item, ['postedAt', 'postedDate', 'datePosted', 'publicationDate', 'publishedAt', 'pubDate', 'postingDate', 'date', 'postedText', 'posted'])),
     job_type: pick(item, ['jobType', 'employmentType', 'workload', 'contractType', 'job_type']) || null,
     description: desc ? desc.slice(0, 1500) : null,
     queries: [q],
+    ...(() => { const c = contactsOf(item); return { contact_name: c.name || null, contact_email: c.emails[0] || null, contact_phone: c.phones[0] || null }; })(),
+    apply_url: pick(item, ['applyUrl', 'applicationUrl', 'application.url', 'applyLink', 'applicationLink']) || null,
   };
 }
