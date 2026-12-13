@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
     const body = await req.json();
     if (body.action === 'profile') {
       const t = await claude(`Extrais le profil de ce CV. Réponds uniquement en JSON strict :
-{"name":"prénom nom ou null","title":"intitulé de poste visé ou actuel","seniority":"junior|confirmé|senior|direction","years":nombre,"location":"ville","languages":["…"],"skills":["8 à 15 compétences clés"],"vertical":"une parmi IT, Ingénierie, Finance, Paysagisme, Juridique, BTP, Immobilier, Commercial, Jeunes diplômés","summary":"2 phrases anonymisées, sans nom ni employeur"}
+{"name":"prénom nom ou null","title":"intitulé de poste visé ou actuel","seniority":"junior|confirmé|senior|direction","years":nombre,"location":"ville","languages":["…"],"skills":["8 à 15 compétences clés"],"vertical":"une parmi IT, Ingénierie, Finance, Paysagisme, Juridique, BTP, Immobilier, Commercial, Pharma & Life Sciences, Télécom, Jeunes diplômés","summary":"2 phrases anonymisées, sans nom ni employeur","searches":["4 à 6 intitulés de poste courts à chercher sur les sites d'emploi suisses pour placer ce profil, en français et en anglais (ex. « Regulatory Affairs Manager », « affaires réglementaires »), du plus précis au plus large"]}
 
 CV :
 ${String(body.text ?? '').slice(0, 14000)}`);
@@ -57,7 +57,7 @@ ${String(body.text ?? '').slice(0, 14000)}`);
 Annonces candidates (id | titre | entreprise | lieu) :
 ${list}
 
-Garde au maximum 15 annonces réellement pertinentes pour ce profil (métier, niveau, lieu). Réponds uniquement en JSON strict : [{"id":"…","score":0-100,"why":"une phrase en français"}], trié par score décroissant.`);
+Tu es recruteur senior. Garde uniquement les annonces que ce candidat pourrait réellement occuper : même métier ou métier voisin direct, niveau compatible, lieu atteignable. Un mot commun dans l'intitulé (ex. « senior », « ingénieur », « manager ») ne suffit jamais. Score : 80-100 = correspond très bien, 60-79 = crédible, 50-59 = à la limite ; n'inclus rien en dessous de 50. Il est normal et préférable de renvoyer une liste vide si rien ne correspond. Maximum 15. Réponds uniquement en JSON strict : [{"id":"…","score":0-100,"why":"une phrase en français expliquant le lien métier"}], trié par score décroissant, ou [] si aucune.`);
       return json({ matches: parseJson(t) });
     }
     if (body.action === 'pitch') {

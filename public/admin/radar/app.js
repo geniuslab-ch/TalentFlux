@@ -19,7 +19,7 @@ const frD = (s) => (s ? toD(s).toLocaleDateString('fr-CH', { day: 'numeric', mon
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const hash = (s) => { let h = 5381; for (const c of String(s)) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return h.toString(36); };
 
-const VERT = [['IT', /develop|developp|logiciel|software|devops|\bdata\b|cloud|informati|cyber|java|python|full.?stack|\bai\b|\bia\b|dynamics|php|symfony|c\+\+/], ['Ingénierie', /ingenieur|engineer|methodes|\bcvc\b|electri|mecani|automati/], ['Finance', /comptab|financ|fiduci|controll|audit|tresor|accountant|fiscal|structured product/], ['Paysagisme', /paysag|jardin|horticul|arbor/], ['Juridique', /jurid|juriste|avocat|legal|notai|compliance/], ['BTP', /chantier|construction|batiment|macon|charpent|sanitaire|chauffage|facade|genie civil|conducteur de travaux|site manager/], ['Immobilier', /immobil|gerance|gerant|regie|courtier|property/], ['Commercial', /commercial|vente|sales|business develop|representant/], ['Jeunes diplômés', /stagiaire|\bstage\b|junior|apprenti|graduate|trainee|jeune diplome/]];
+const VERT = [['IT', /develop|developp|logiciel|software|devops|\bdata\b|cloud|informati|cyber|java|python|full.?stack|\bai\b|\bia\b|dynamics|php|symfony|c\+\+/], ['Ingénierie', /ingenieur|engineer|methodes|\bcvc\b|electri|mecani|automati/], ['Finance', /comptab|financ|fiduci|controll|audit|tresor|accountant|fiscal|structured product/], ['Paysagisme', /paysag|jardin|horticul|arbor/], ['Juridique', /jurid|juriste|avocat|legal|notai|compliance/], ['BTP', /chantier|construction|batiment|macon|charpent|sanitaire|chauffage|facade|genie civil|conducteur de travaux|site manager/], ['Immobilier', /immobil|gerance|gerant|regie|courtier|property/], ['Commercial', /commercial|vente|sales|business develop|representant/], ['Pharma & Life Sciences', /pharma|regulator|reglementaire|\bgmp\b|13485|medical device|dispositif|life science|biotech|clinical|clinique|pharmacovigil|\bqa\b|assurance qualite|quality assurance/], ['Télécom', /telecom|reseau|network|\brf\b|\bran\b|fibre|voip|5g|4g/], ['Jeunes diplômés', /stagiaire|\bstage\b|junior|apprenti|graduate|trainee|jeune diplome/]];
 const verts = (t) => { const n = norm(t); return VERT.filter((v) => v[1].test(n)).map((v) => v[0]); };
 const canton = (j) => j.canton || (String(j.location || '').match(/,\s*([A-Z]{2})\s*$/) || [])[1] || '';
 const DEF_AG = ['adecco', 'manpower', 'randstad', 'flexsis', 'proman', 'academic work', 'kelly services', 'interiman', 'hays', 'michael page', 'page personnel', 'robert walters', 'robert half', 'spring professional', 'das team', 'selected', 'carbon60', 'gi group', 'synergie', 'experis', 'careerplus', 'valjob', 'people search', 'proemploi', 'ok job', 'unique', 'persona service'];
@@ -265,27 +265,63 @@ async function fileText(f) {
   throw new Error('Format non pris en charge. Utilisez PDF ou .docx (un ancien .doc doit être réenregistré en .docx).');
 }
 const STOP = new Set('avec pour dans des les une sur par aux est son ses plus vous nous chez sans tout tous leur mais comme ainsi entre the and for with from that this ans experience annee annees mois'.split(' '));
-const toks = (s) => norm(s).split(/[^a-z0-9+#]+/).filter((w) => w.length > 2 && !STOP.has(w));
+// Mots trop généraux pour décider d'un rapprochement (niveau, forme, taux…).
+const GENERIC = new Set('senior junior confirme confirmee experimente manager responsable chef cheffe head lead director directeur directrice specialist specialiste expert experte assistant assistante collaborateur collaboratrice employe employee officer consultant consultante developer developpeur developpeuse charge chargee adjoint adjointe stagiaire 100 80 90 60 50 cdi cdd temps plein partiel tous genres suisse romande lausanne geneve region europe emea switzerland ingenieur technique technicien technicienne projet projets project produit product methodes research recherche allemand francais anglais italien german french english italian international interne externe'.split(' '));
+const SYN = { regulatory: 'reglementaire', reglementaires: 'reglementaire', affairs: 'affaires', quality: 'qualite', compliance: 'conformite', engineer: 'ingenieur', accountant: 'comptable', lawyer: 'avocat', legal: 'juridique', developer: 'developpeur', sales: 'vente', medical: 'medical', devices: 'device', dispositifs: 'device', dispositif: 'device' };
+const toks = (s) => norm(s).split(/[^a-z0-9+#]+/).filter((w) => w.length > 2 && !STOP.has(w)).map((w) => SYN[w] || w);
+// Classement de secours (sans Claude) : il faut au moins la moitié des mots distinctifs de l'intitulé dans le CV.
 function localRank(text, prof) {
-  const bag = new Set(toks(text + ' ' + (prof?.skills || []).join(' ') + ' ' + (prof?.title || ''))), pv = prof?.vertical;
-  return groups().filter((g) => !g.hidden && !isAg(g.company) && co(g.company_key).status !== 'cold').map((g) => { const tt = toks(g.title); let s = tt.length ? tt.filter((w) => bag.has(w)).length / tt.length : 0; if (pv && verts(g.title).includes(pv)) s += 0.3; return { g, s }; }).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 40);
+  // Profil lu par Claude si disponible, sinon le haut du CV (titre, résumé, domaines d'expertise) : le reste du CV crée trop de faux rapprochements.
+  const src = prof ? [prof.title, ...(prof.skills || []), ...(prof.searches || [])].join(' ') : text.slice(0, 1500);
+  const bag = new Set(toks(src));
+  return groups().filter((g) => !g.hidden && !isAg(g.company) && co(g.company_key).status !== 'cold').map((g) => {
+    const tt = [...new Set(toks(g.title))].filter((w) => !GENERIC.has(w));
+    const hit = tt.filter((w) => bag.has(w)).length;
+    const ok = hit >= 2 || (hit === 1 && tt.length === 1 && tt[0].length >= 6);
+    return { g, s: ok ? hit / tt.length : 0 };
+  }).filter((x) => x.s >= 0.5).sort((a, b) => b.s - a.s).slice(0, 40);
 }
 async function matchCv(text, name, id) {
-  const msg = $('#cvmsg'); let prof = null;
+  const msg = $('#cvmsg'); let prof = null, aiErr = null;
   msg.textContent = 'Claude lit le CV…';
-  try { prof = (await ai({ action: 'profile', text })).profile; } catch (e) { msg.textContent = 'Lecture par Claude impossible (' + e.message + ') : matching par mots-clés seulement.'; }
-  const cands = localRank(text, prof);
-  let matches = cands.slice(0, 15).map((x) => ({ id: x.g.id, score: Math.round(Math.min(1, x.s) * 100), why: 'Mots-clés en commun avec l\'intitulé.' }));
-  if (prof && cands.length) {
-    msg.textContent = 'Claude compare le profil aux annonces…';
-    try { const r = await ai({ action: 'rank', profile: prof, candidates: cands.map((x) => ({ id: x.g.id, title: x.g.title, company: x.g.company, location: x.g.location })) }); if (Array.isArray(r.matches)) matches = r.matches.filter((m) => S.jobs.has(m.id)).slice(0, 15); } catch { /* garde le classement local */ }
+  try { prof = (await ai({ action: 'profile', text })).profile; } catch (e) { aiErr = e.message; }
+  let cands = localRank(text, prof), matches = [];
+  if (prof) {
+    // Claude juge sur un panier plus large que les mots-clés : toutes les annonces de la même verticale + les candidates locales.
+    const pv = prof.vertical, seen = new Set(cands.map((x) => x.g.id));
+    for (const g of groups()) if (!seen.has(g.id) && pv && verts(g.title).includes(pv) && !g.hidden && !isAg(g.company) && co(g.company_key).status !== 'cold') { cands.push({ g, s: 0 }); seen.add(g.id); }
+    cands = cands.slice(0, 60);
+    if (cands.length) {
+      msg.textContent = 'Claude compare le profil aux annonces…';
+      try { const r = await ai({ action: 'rank', profile: prof, candidates: cands.map((x) => ({ id: x.g.id, title: x.g.title, company: x.g.company, location: x.g.location })) }); if (Array.isArray(r.matches)) matches = r.matches.filter((m) => S.jobs.has(m.id) && Number(m.score) >= 50).slice(0, 15); }
+      catch (e) { aiErr = e.message; }
+    }
   }
-  const doc = { name: prof?.name || name.replace(/\.[^.]+$/, ''), file: name, profile: prof, matches, text: text.slice(0, 6000), matched_at: new Date().toISOString() };
+  if (!prof || aiErr) matches = cands.slice(0, 15).map((x) => ({ id: x.g.id, score: Math.round(x.s * 100), why: 'Rapprochement par mots-clés (approximatif).' }));
+  const searches = (prof?.searches?.length ? prof.searches : prof?.title ? [prof.title] : []).slice(0, 6);
+  const doc = { name: prof?.name || name.replace(/\.[^.]+$/, ''), file: name, profile: prof ? { ...prof, searches } : (aiErr ? { error: aiErr } : null), matches, text: text.slice(0, 6000), matched_at: new Date().toISOString() };
   const q = id ? sb.from('radar_cvs').update(doc).eq('id', id).select().single() : sb.from('radar_cvs').insert(doc).select().single();
   const { data, error } = await q;
   if (error) { msg.textContent = 'Enregistrement impossible : ' + error.message; return; }
   S.cvs.set(data.id, data); cvSel = data.id; renderCvList();
-  msg.textContent = matches.length ? `${matches.length} annonces correspondantes.` : 'Aucune annonce correspondante pour l\'instant. Ajoutez des recherches adaptées à ce profil.';
+  msg.textContent = aiErr ? 'Claude n\'a pas pu analyser ce CV (' + aiErr + '). Résultat approximatif par mots-clés.' : matches.length ? `${matches.length} annonces correspondantes.` : 'Aucune annonce pertinente dans la base pour ce profil. Lancez les recherches suggérées ci-dessous.';
+}
+// Lance les recherches suggérées pour un candidat, les ajoute à la mise à jour quotidienne, puis relance le matching.
+async function searchForCv(id) {
+  const c = S.cvs.get(id); const list = c?.profile?.searches || []; if (!list.length) return;
+  const msg = $('#cvmsg'); let found = 0, added = 0, fails = 0;
+  for (const [i, q] of list.entries()) {
+    msg.textContent = `Recherche ${i + 1}/${list.length} : « ${q} »…`;
+    try {
+      const { data, error } = await sb.functions.invoke('search-now', { body: { q, loc: 'Suisse romande' } });
+      if (error || data?.error) throw new Error(data?.error || error.message);
+      found += data.found; added += data.added;
+    } catch { fails++; }
+    await addSearch(q, 'Suisse romande');
+  }
+  await loadJobs(); renderAll();
+  msg.textContent = `${added} nouvelles annonces (${found} trouvées)${fails ? `, ${fails} recherche(s) en échec` : ''}. Recherches ajoutées à la mise à jour quotidienne. Nouveau matching…`;
+  await matchCv(c.text || '', c.file || c.name, id);
 }
 async function onCv(f) {
   if (!f) return; $('#cvmsg').textContent = 'Lecture du fichier…';
@@ -304,7 +340,9 @@ function renderCv() {
   const p = c.profile || {}, ms = (c.matches || []).map((m) => ({ ...m, j: S.jobs.get(m.id) })).filter((m) => m.j);
   $('#cvdetail').innerHTML = `<div class="prof"><h3>${esc(c.name)}</h3><p style="margin:4px 0">${esc(p.title || '')}${p.seniority ? ' · ' + esc(p.seniority) : ''}${p.years ? ' · ' + esc(p.years) + ' ans' : ''}${p.location ? ' · ' + esc(p.location) : ''}</p>${p.summary ? `<p class="small" style="margin:6px 0">${esc(p.summary)}</p>` : ''}<div class="chips">${(p.skills || []).map((s) => `<span class="chip">${esc(s)}</span>`).join('')}${(p.languages || []).map((s) => `<span class="chip">${esc(s)}</span>`).join('')}</div>
 <div class="bar" style="margin:10px 0 0"><button data-rematch="${esc(c.id)}">Relancer le matching</button><button data-delcv="${esc(c.id)}">Supprimer ce CV</button><span class="small muted">Matching du ${frD((c.matched_at || '').slice(0, 10))}</span></div></div>
-<h3 style="font-size:20px">Annonces correspondantes</h3>${ms.map((m) => `<div class="m"><div class="pc">${esc(m.score)}</div><div><b>${okUrl(m.j.url) ? `<a href="${esc(m.j.url)}" target="_blank" rel="noopener">${esc(m.j.title)}</a>` : esc(m.j.title)}</b><div class="meta"><button class="co" data-co="${esc(m.j.company_key)}">${esc(m.j.company)}</button><span>${esc(m.j.location || '')}</span><span>${frD(m.j.posted_at)}</span>${co(m.j.company_key).status ? `<span class="st st-${co(m.j.company_key).status}">${esc(ST[co(m.j.company_key).status])}</span>` : ''}</div><p class="small" style="margin:4px 0">${esc(m.why)}</p><button data-pitchc="${esc(m.j.company_key)}">E-mail : présenter ce candidat</button></div></div>`).join('') || '<p class="muted">Aucune correspondance enregistrée.</p>'}`;
+${p.error ? `<p class="small" style="color:var(--hot)">Claude n'a pas pu lire ce CV (${esc(p.error)}). Vérifiez que la fonction « ai » est déployée dans Supabase, puis relancez le matching.</p>` : ''}
+${(p.searches || []).length ? `<div class="prof"><b>Recherches suggérées pour ce profil</b><div class="chips">${p.searches.map((q) => `<span class="chip">${esc(q)}</span>`).join('')}</div><div class="bar" style="margin:10px 0 0"><button class="pri" data-cvsearch="${esc(c.id)}">Chercher ces postes maintenant</button><span class="small muted">Ajoutées aussi à la mise à jour quotidienne.</span></div></div>` : ''}
+<h3 style="font-size:20px">Annonces correspondantes</h3>${ms.map((m) => `<div class="m"><div class="pc">${esc(m.score)}</div><div><b>${okUrl(m.j.url) ? `<a href="${esc(m.j.url)}" target="_blank" rel="noopener">${esc(m.j.title)}</a>` : esc(m.j.title)}</b><div class="meta"><button class="co" data-co="${esc(m.j.company_key)}">${esc(m.j.company)}</button><span>${esc(m.j.location || '')}</span><span>${frD(m.j.posted_at)}</span>${co(m.j.company_key).status ? `<span class="st st-${co(m.j.company_key).status}">${esc(ST[co(m.j.company_key).status])}</span>` : ''}</div><p class="small" style="margin:4px 0">${esc(m.why)}</p><button data-pitchc="${esc(m.j.company_key)}">E-mail : présenter ce candidat</button></div></div>`).join('') || '<p class="muted">Aucune annonce pertinente pour l\'instant.</p>'}`;
 }
 
 /* ---------- événements ---------- */
@@ -318,6 +356,7 @@ document.addEventListener('click', async (e) => {
   else if (d.hide) { const j = S.jobs.get(d.hide); if (j) { j.hidden = true; renderAll(); await sb.from('radar_jobs').update({ hidden: true }).eq('id', d.hide); } }
   else if (d.dels) { S.searches.delete(d.dels); renderSearches(); await sb.from('radar_searches').delete().eq('id', d.dels); }
   else if (d.cv) { cvSel = d.cv; renderCvList(); }
+  else if (d.cvsearch) { t.disabled = true; await searchForCv(d.cvsearch); }
   else if (d.rematch) { const c = S.cvs.get(d.rematch); if (c) matchCv(c.text || '', c.file || c.name, c.id); }
   else if (d.delcv) { S.cvs.delete(d.delcv); cvSel = null; renderCvList(); await sb.from('radar_cvs').delete().eq('id', d.delcv); }
 });
