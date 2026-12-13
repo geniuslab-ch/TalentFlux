@@ -2,7 +2,7 @@
 // et ajoute les annonces dans Supabase. Exécuté par GitHub Actions (voir .github/workflows/daily.yml).
 // Variables : APIFY_TOKEN, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SOURCES (optionnel, ex. "Indeed,LinkedIn")
 
-import { SOURCES, normalize } from './sources.mjs';
+import { SOURCES, normalize, keepJob } from './sources.mjs';
 
 const { APIFY_TOKEN, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
 if (!APIFY_TOKEN || !SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
@@ -52,7 +52,7 @@ for (const [name, src] of Object.entries(SOURCES)) {
       const seen = new Set();
       for (const it of Array.isArray(items) ? items : []) {
         const j = normalize(it, name, `${s.q} · ${s.loc}`);
-        if (!j || seen.has(j.id)) continue;
+        if (!j || seen.has(j.id) || !keepJob(j, s.loc)) continue;
         seen.add(j.id);
         if (!existing.has(j.id)) { added++; existing.add(j.id); }
         jobs.push({ ...j, last_seen: today });

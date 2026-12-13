@@ -2,26 +2,36 @@
 // Recherche immédiate par titre de poste (Indeed via Apify), appelée depuis le bouton « Chercher ».
 // Secret : APIFY_TOKEN.
 
-// ---- Sources Apify et normalisation (copie de scripts/sources.mjs) ----
+// ---- Sources Apify et normalisation (copie de radar/scripts/sources.mjs) ----
 // Sources Apify et normalisation des annonces.
 // Chaque source = un Actor Apify. Les noms et champs d'entrée peuvent être changés ici
 // sans toucher au reste du code (les sorties sont lues de façon tolérante).
 
+// « Suisse romande » n'est pas un lieu reconnu par les sites : on cherche alors dans toute la Suisse
+// et on ne garde que les cantons romands (voir keepJob).
+const BROAD = /^(suisse romande|romandie|suisse|switzerland|schweiz|)$/i;
+const isBroad = (loc) => BROAD.test(String(loc || '').trim());
+const where = (loc) => (isBroad(loc) ? '' : loc);
+
 const SOURCES = {
   Indeed: {
     actor: 'harshmaur~indeed-scraper',
-    input: (q, loc) => ({ position: q, location: loc, country: 'ch', maxItems: 30 }),
+    input: (q, loc) => ({ position: q, location: where(loc), country: 'ch', maxItems: isBroad(loc) ? 60 : 30, scrapeDescription: false }),
   },
   LinkedIn: {
     actor: 'datasiphon~linkedin-jobs-scraper',
-    input: (q, loc) => ({ keywords: q, location: `${loc}, Switzerland`, maxResults: 30, maxItems: 30 }),
+    input: (q, loc) => ({ keywords: q, location: isBroad(loc) ? 'Switzerland' : `${loc}, Switzerland`, maxResults: isBroad(loc) ? 60 : 30, expandSearch: false, scrapeDetails: false, runTimeLimitSecs: 150 }),
   },
   'jobs.ch': {
     // Couvre jobs.ch et jobup.ch en une seule exécution ; la source exacte est lue sur chaque annonce.
     actor: 'mftira~swiss-jobs-scraper',
-    input: (q, loc) => ({ searchQueries: [q], location: loc, sites: ['jobs.ch', 'jobup.ch'], maxResults: 30 }),
+    input: (q, loc) => ({ searchQueries: [q], location: where(loc), sites: ['jobup.ch', 'jobs.ch'], maxResults: isBroad(loc) ? 60 : 30 }),
   },
 };
+
+const ROMAND = new Set(['VD', 'GE', 'FR', 'VS', 'NE', 'JU', 'BE']);
+// Pour une recherche « Suisse romande », écarte les annonces situées dans un canton non romand connu.
+const keepJob = (job, loc) => !isBroad(loc) || !job.canton || ROMAND.has(job.canton);
 
 const get = (o, path) => path.split('.').reduce((v, k) => (v == null ? v : v[k]), o);
 const pick = (o, keys) => {
@@ -147,7 +157,7 @@ Deno.serve(async (req) => {
     const jobs = [];
     for (const it of Array.isArray(items) ? items : []) {
       const j = normalize(it, source, `${q} · ${loc}`);
-      if (!j || seen.has(j.id)) continue;
+      if (!j || seen.has(j.id) || !keepJob(j, loc)) continue;
       seen.add(j.id);
       jobs.push({ ...j, last_seen: today });
     }
