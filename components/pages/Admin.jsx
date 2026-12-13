@@ -2,6 +2,7 @@
 import InlineStyle from "@/components/InlineStyle";
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
+import { createClient } from "@supabase/supabase-js";
 import {
   Users, Briefcase, Star, Trophy, LogOut, Plus, X,
   ChevronDown, ChevronUp, Search, RefreshCw, AlertTriangle,
@@ -26,7 +27,18 @@ const C = {
   red:     "#EF4444",
 };
 
-const ADMIN_PASSWORD = process.env.REACT_APP_ADMIN_PASSWORD || "TalentFlux2025!";
+// Connexion admin = compte Supabase Auth (partagé avec le Radar sur /admin/radar).
+const ADMIN_EMAIL = "info@talentflux.ch";
+const AUTH_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://aaknzniigmmrdjlakiry.supabase.co";
+const AUTH_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "sb_publishable_rWLIsbw7J42d4a85buHvSg_z0XiPKrt";
+let _auth = null;
+// Session gardée dans le navigateur (même clé que le Radar) : une seule connexion pour les deux.
+const authClient = () => (_auth ||= createClient(AUTH_URL, AUTH_KEY));
+const goNext = () => {
+  const next = new URLSearchParams(window.location.search).get("next");
+  if (next && next.startsWith("/admin/")) { window.location.href = next; return true; }
+  return false;
+};
 
 // ── Helpers ───────────────────────────────────────────────
 const Badge = ({ label, color }) => (
@@ -140,10 +152,15 @@ function LoginScreen({ onLogin }) {
   const [error, setError] = useState(false);
   const [shake, setShake] = useState(false);
 
-  const handleLogin = () => {
-    if (pwd === ADMIN_PASSWORD) {
+  const [busy, setBusy] = useState(false);
+  const handleLogin = async () => {
+    if (!pwd || busy) return;
+    setBusy(true);
+    const { error } = await authClient().auth.signInWithPassword({ email: ADMIN_EMAIL, password: pwd });
+    setBusy(false);
+    if (!error) {
       sessionStorage.setItem("tf_admin", "1");
-      onLogin();
+      if (!goNext()) onLogin();
     } else {
       setError(true); setShake(true);
       setTimeout(() => setShake(false), 500);
@@ -172,13 +189,15 @@ function LoginScreen({ onLogin }) {
             Interface Admin
           </h2>
           <div style={{ marginBottom: 16 }}>
-            <Input label="Mot de passe" type="password" value={pwd} onChange={e => { setPwd(e.target.value); setError(false); }} placeholder="••••••••••••••" />
+            <form onSubmit={e => { e.preventDefault(); handleLogin(); }}>
+              <Input label="Mot de passe" type="password" value={pwd} onChange={e => { setPwd(e.target.value); setError(false); }} placeholder="••••••••••••••" />
+            </form>
             {error && <p style={{ color: C.red, fontSize: ".78rem", marginTop: 6 }}>Mot de passe incorrect.</p>}
           </div>
           <button onClick={handleLogin}
             onKeyDown={e => e.key === "Enter" && handleLogin()}
             style={{ width: "100%", padding: "13px", borderRadius: 12, border: "none", background: "linear-gradient(135deg,#2563EB,#0EA5E9)", color: "#fff", fontWeight: 700, fontSize: ".92rem", cursor: "pointer", fontFamily: "'DM Sans',sans-serif" }}>
-            Accéder au tableau de bord
+            {busy ? "Connexion…" : "Accéder au tableau de bord"}
           </button>
         </div>
         <p style={{ textAlign: "center", color: C.subtle, fontSize: ".72rem", marginTop: 16, fontFamily: "'DM Mono',monospace" }}>
@@ -1660,10 +1679,22 @@ const TABS = [
 ];
 
 export default function Admin() {
-  const [auth, setAuth] = useState(!!sessionStorage.getItem("tf_admin"));
+  const [auth, setAuth] = useState(false);
+  const [ready, setReady] = useState(false);
   const [tab, setTab] = useState("candidats");
 
-  const logout = () => { sessionStorage.removeItem("tf_admin"); setAuth(false); };
+  // Connecté si une session Supabase existe (ouverte ici ou depuis le Radar).
+  useEffect(() => {
+    authClient().auth.getSession().then(({ data }) => {
+      if (data.session) { sessionStorage.setItem("tf_admin", "1"); if (!goNext()) setAuth(true); }
+      else sessionStorage.removeItem("tf_admin");
+      setReady(true);
+    });
+  }, []);
+
+  const logout = async () => { sessionStorage.removeItem("tf_admin"); await authClient().auth.signOut(); setAuth(false); };
+
+  if (!ready) return <div style={{ background: C.bg, minHeight: "100vh" }} />;
 
   if (!auth) return <LoginScreen onLogin={() => setAuth(true)} />;
 
