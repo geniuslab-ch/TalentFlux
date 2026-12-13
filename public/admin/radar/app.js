@@ -212,7 +212,7 @@ async function pitch(k, cand) {
 Expéditrice : Noura Schärer, TalentFlux, cabinet de recrutement et chasse de têtes en Suisse romande, approche directe et ciblée (pas d'annonces). Tarif à mentionner en une phrase : ${tarif}.
 Entreprise : ${c.name || s.name}. ${c.contact ? 'Contact : ' + c.contact + '.' : 'Contact inconnu : formule « Madame, Monsieur ».'}
 Annonces ouvertes :\n${offers}
-${cand ? `Angle : présenter un candidat anonymisé qui correspond, sans nom ni employeur : ${cand}` : 'Angle : si une annonce est ouverte depuis plus de 3 semaines, le mentionner avec tact (poste difficile à pourvoir, réseau passif). Sinon, proposer un échange de 15 minutes.'}
+${cand ? `Angle : présenter un candidat anonymisé qui correspond, sans nom ni employeur, et sans lui attribuer de genre (formulations neutres : « ce profil », « cette personne ») sauf si le profil l'indique : ${cand}` : 'Angle : si une annonce est ouverte depuis plus de 3 semaines, le mentionner avec tact (poste difficile à pourvoir, réseau passif). Sinon, proposer un échange de 15 minutes.'}
 Commence par une ligne « Objet : … », puis le corps, puis cette signature exacte :\n${SIG}\nRéponds uniquement avec l'e-mail.`;
   try { const r = await ai({ action: 'pitch', prompt }); if (!r.text?.trim()) throw new Error('réponse vide'); $('#pt').value = r.text; $('#pm').textContent = 'Relisez et ajustez avant envoi.'; }
   catch (e) {
