@@ -73,6 +73,17 @@ Termine ta réponse par une seule ligne JSON strict : {"phone":"+41 xx xxx xx xx
       if (r.phone && !/^[+0][\d\s().-]{8,}$/.test(String(r.phone).trim())) r.phone = null;
       return json(r);
     }
+    if (body.action === 'tfcv') {
+      // CV au format TalentFlux, anonymisé, en JSON structuré (mis en page par le Radar).
+      const t = await claude(`Tu prépares la version anonymisée d'un CV au format du cabinet TalentFlux (Suisse romande), en français, pour la présenter à une entreprise cliente.
+Règles d'anonymisation : aucun nom, prénom, photo, adresse, téléphone, e-mail, lien LinkedIn, date de naissance, âge, état civil ni nationalité. Remplace chaque employeur par une description de son secteur et de sa taille (ex. « Groupe chimique international (spécialités) », « Laboratoire CRO spécialisé électrochimiluminescence »), en gardant la ville et le pays. Remplace les écoles par une description (ex. « Université française de rang international », « Grande école d'ingénieurs, France »). Écriture inclusive avec point médian quand le genre n'est pas utile (« Basé·e », « Docteur·e »), sauf si le CV l'indique clairement. Garde les intitulés de poste, les dates (mois abrégé + année, ex. « Nov. 2024 – Présent »), les chiffres, les certifications et les compétences : c'est ce qui vend le profil. Reformule les réalisations en puces courtes et factuelles, sans rien inventer.
+Réponds uniquement en JSON strict :
+{"domain":"domaine en 1 à 3 mots, ex. Affaires réglementaires","title":"intitulé principal du profil","tagline":"3 à 5 axes séparés par « · », ex. Regulatory strategy · Product stewardship","badge":"1 ligne : lieu / permis / mobilité, ex. Basé·e en Suisse romande · Travail sans sponsoring","summary":"4 à 6 phrases","expertise":["8 à 16 compétences courtes"],"experienceTitle":"Expérience professionnelle ou Expérience scientifique","experience":[{"role":"","dates":"","org":"description anonyme","place":"Ville, Pays","bullets":[""]}],"highlightsTitle":"titre d'une section de réalisations marquantes ou null","highlights":[{"title":"","text":""}],"extraTitle":"titre d'une expérience complémentaire (ex. Expérience clinique complémentaire) ou null","extra":[{"role":"","dates":"","org":"","place":"","bullets":[""]}],"education":[{"degree":"","school":"description anonyme","years":"","note":"spécialisation ou null"}],"certifications":[{"title":"","items":[""]}],"skillsTitle":"Langues & systèmes ou Méthodes & compétences techniques","languages":[{"lang":"","level":""}],"skills":[{"label":"ex. Systèmes","text":""}]}
+
+CV :
+${String(body.text ?? '').slice(0, 16000)}`, 16000);
+      return json({ cv: parseJson(t) });
+    }
     if (body.action === 'pitch') {
       const t = await claude(String(body.prompt ?? '').slice(0, 8000), 8000);
       return json({ text: t.trim() });

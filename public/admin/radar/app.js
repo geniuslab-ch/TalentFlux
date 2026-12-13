@@ -1,5 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
 import * as CFG from './config.js';
+import { tfcvHtml, ACCENTS } from './tfcv.js';
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = CFG;
 // Si LOGIN_URL est défini (site TalentFlux), la connexion se fait sur l'admin, pas ici.
 const LOGIN_URL = CFG.LOGIN_URL || null;
@@ -356,10 +357,38 @@ function renderCv() {
   if (!c) { $('#cvdetail').innerHTML = '<p class="muted">Choisissez un candidat ou déposez un CV.</p>'; return; }
   const p = c.profile || {}, ms = (c.matches || []).map((m) => ({ ...m, j: S.jobs.get(m.id) })).filter((m) => m.j);
   $('#cvdetail').innerHTML = `<div class="prof"><h3>${esc(c.name)}</h3><p style="margin:4px 0">${esc(p.title || '')}${p.seniority ? ' · ' + esc(p.seniority) : ''}${p.years ? ' · ' + esc(p.years) + ' ans' : ''}${p.location ? ' · ' + esc(p.location) : ''}</p>${p.summary ? `<p class="small" style="margin:6px 0">${esc(p.summary)}</p>` : ''}<div class="chips">${(p.skills || []).map((s) => `<span class="chip">${esc(s)}</span>`).join('')}${(p.languages || []).map((s) => `<span class="chip">${esc(s)}</span>`).join('')}</div>
-<div class="bar" style="margin:10px 0 0"><button data-rematch="${esc(c.id)}">Relancer le matching</button><button data-delcv="${esc(c.id)}">Supprimer ce CV</button><span class="small muted">Matching du ${frD((c.matched_at || '').slice(0, 10))}</span></div></div>
+<div class="bar" style="margin:10px 0 0"><button class="pri" data-tfcv="${esc(c.id)}">${p.tfcv ? 'Ouvrir le CV TalentFlux' : 'Créer le CV TalentFlux'}</button>${p.tfcv ? `<button data-tfcvnew="${esc(c.id)}">Régénérer</button>` : ''}<select id="tfacc" aria-label="Couleur du CV">${Object.keys(ACCENTS).map((k) => `<option${k === (p.tfaccent || 'bleu') ? ' selected' : ''}>${k}</option>`).join('')}</select><button data-rematch="${esc(c.id)}">Relancer le matching</button><button data-delcv="${esc(c.id)}">Supprimer ce CV</button><span class="small muted">Matching du ${frD((c.matched_at || '').slice(0, 10))}</span></div></div>
 ${p.error ? `<p class="small" style="color:var(--hot)">Claude n'a pas pu lire ce CV (${esc(p.error)}). Vérifiez que la fonction « ai » est déployée dans Supabase, puis relancez le matching.</p>` : ''}
 ${(p.searches || []).length ? `<div class="prof"><b>Recherches suggérées pour ce profil</b><div class="chips">${p.searches.map((q) => `<span class="chip">${esc(q)}</span>`).join('')}</div><div class="bar" style="margin:10px 0 0"><button class="pri" data-cvsearch="${esc(c.id)}">Chercher ces postes maintenant</button><span class="small muted">Ajoutées aussi à la mise à jour quotidienne.</span></div></div>` : ''}
 <h3 style="font-size:20px">Annonces correspondantes</h3>${ms.map((m) => `<div class="m"><div class="pc">${esc(m.score)}</div><div><b>${okUrl(m.j.url) ? `<a href="${esc(m.j.url)}" target="_blank" rel="noopener">${esc(m.j.title)}</a>` : esc(m.j.title)}</b><div class="meta"><button class="co" data-co="${esc(m.j.company_key)}">${esc(m.j.company)}</button><span>${esc(m.j.location || '')}</span><span>${frD(m.j.posted_at)}</span>${co(m.j.company_key).status ? `<span class="st st-${co(m.j.company_key).status}">${esc(ST[co(m.j.company_key).status])}</span>` : ''}</div><p class="small" style="margin:4px 0">${esc(m.why)}</p><button data-pitchc="${esc(m.j.company_key)}">E-mail : présenter ce candidat</button></div></div>`).join('') || '<p class="muted">Aucune annonce pertinente pour l\'instant.</p>'}`;
+}
+
+/* ---------- CV au format TalentFlux ---------- */
+// Lettre du candidat : ordre d'import (le premier CV = A).
+const cvLetter = (id) => { const i = [...S.cvs.values()].sort((a, b) => (a.created_at || '').localeCompare(b.created_at || '')).findIndex((c) => c.id === id); return String.fromCharCode(65 + Math.max(0, i) % 26); };
+async function openTfcv(id, force) {
+  const c = S.cvs.get(id); if (!c) return;
+  const accent = $('#tfacc')?.value || c.profile?.tfaccent || 'bleu';
+  const w = window.open('', '_blank'); // ouvert tout de suite pour ne pas être bloqué par le navigateur
+  if (w) w.document.write('<p style="font:16px system-ui;padding:40px">Claude prépare le CV au format TalentFlux… (30 à 60 secondes)</p>');
+  let cv = c.profile?.tfcv;
+  try {
+    if (!cv || force) {
+      $('#cvmsg').textContent = 'Claude prépare le CV au format TalentFlux…';
+      if (!c.text) throw new Error('texte du CV introuvable : réimportez le fichier');
+      cv = (await ai({ action: 'tfcv', text: c.text })).cv;
+    }
+    const profile = { ...(c.profile || {}), tfcv: cv, tfaccent: accent };
+    await sb.from('radar_cvs').update({ profile }).eq('id', id);
+    S.cvs.set(id, { ...c, profile }); renderCv();
+    const html = tfcvHtml(cv, { letter: cvLetter(id), accent });
+    if (w) { w.document.open(); w.document.write(html); w.document.close(); }
+    else { const u = URL.createObjectURL(new Blob([html], { type: 'text/html' })); $('#cvmsg').innerHTML = `Fenêtre bloquée par le navigateur : <a href="${u}" target="_blank" rel="noopener">ouvrir le CV TalentFlux</a>`; return; }
+    $('#cvmsg').textContent = 'CV TalentFlux ouvert dans un nouvel onglet. Relisez-le avant envoi.';
+  } catch (e) {
+    if (w) w.close();
+    $('#cvmsg').textContent = 'Création du CV impossible : ' + e.message;
+  }
 }
 
 /* ---------- événements ---------- */
@@ -374,6 +403,8 @@ document.addEventListener('click', async (e) => {
   else if (d.dels) { S.searches.delete(d.dels); renderSearches(); await sb.from('radar_searches').delete().eq('id', d.dels); }
   else if (d.cv) { cvSel = d.cv; renderCvList(); }
   else if (d.findphone) { t.disabled = true; t.textContent = 'Recherche…'; try { if (!(await findPhone(d.findphone))) { t.textContent = 'Introuvable'; } } catch (err) { t.disabled = false; t.textContent = 'Réessayer'; $('#phM').textContent = 'Recherche impossible : ' + err.message; } }
+  else if (d.tfcv) openTfcv(d.tfcv, false);
+  else if (d.tfcvnew) openTfcv(d.tfcvnew, true);
   else if (d.cvsearch) { t.disabled = true; await searchForCv(d.cvsearch); }
   else if (d.rematch) { const c = S.cvs.get(d.rematch); if (c) matchCv(c.text || '', c.file || c.name, c.id); }
   else if (d.delcv) { $('#cvmsg').textContent = ''; S.cvs.delete(d.delcv); cvSel = null; renderCvList(); await sb.from('radar_cvs').delete().eq('id', d.delcv); }
