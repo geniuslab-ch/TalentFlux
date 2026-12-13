@@ -476,6 +476,15 @@ ${(() => { const keys = [...new Set(ms.filter((m) => Number(m.score) >= 70).map(
 }
 
 /* ---------- CV au format TalentFlux ---------- */
+// Affiche le CV comme un vrai document (adresse blob:), et non écrit dans un onglet vide :
+// Safari imprime une page blanche pour un document écrit avec document.write.
+function showHtml(w, html, label) {
+  const u = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+  setTimeout(() => URL.revokeObjectURL(u), 10 * 60 * 1000);
+  if (w && !w.closed) { w.location.replace(u); return true; }
+  $('#cvmsg').innerHTML = `Fenêtre bloquée par le navigateur : <a href="${u}" target="_blank" rel="noopener">ouvrir ${esc(label)}</a>`;
+  return false;
+}
 const LANG_NAMES = { en: 'anglais', de: 'allemand', it: 'italien' };
 // Langues (hors français) que le candidat parle, d'après son profil ou son CV TalentFlux.
 function cvLangs(c) {
@@ -501,9 +510,7 @@ async function openTfcvLang(id, lang, force) {
       await sb.from('radar_cvs').update({ profile }).eq('id', id);
       S.cvs.set(id, { ...c, profile }); renderCv();
     }
-    const html = tfcvHtml(cv, { letter: cvLetter(id), accent, lang });
-    if (w) { w.document.open(); w.document.write(html); w.document.close(); }
-    else { const u = URL.createObjectURL(new Blob([html], { type: 'text/html' })); $('#cvmsg').innerHTML = `Fenêtre bloquée : <a href="${u}" target="_blank" rel="noopener">ouvrir le CV (${LANG_NAMES[lang]})</a>`; return; }
+    if (!showHtml(w, tfcvHtml(cv, { letter: cvLetter(id), accent, lang }), `le CV (${LANG_NAMES[lang]})`)) return;
     $('#cvmsg').textContent = `CV en ${LANG_NAMES[lang]} ouvert dans un nouvel onglet. Relisez-le avant envoi.`;
   } catch (e) { if (w) w.close(); $('#cvmsg').textContent = 'Traduction impossible : ' + e.message; }
 }
@@ -526,9 +533,7 @@ async function openTfcv(id, force) {
     if (force) for (const l of Object.keys(LANG_NAMES)) delete profile['tfcv_' + l]; // traductions à refaire après une nouvelle version
     await sb.from('radar_cvs').update({ profile }).eq('id', id);
     S.cvs.set(id, { ...c, profile }); renderCv();
-    const html = tfcvHtml(cv, { letter: cvLetter(id), accent });
-    if (w) { w.document.open(); w.document.write(html); w.document.close(); }
-    else { const u = URL.createObjectURL(new Blob([html], { type: 'text/html' })); $('#cvmsg').innerHTML = `Fenêtre bloquée par le navigateur : <a href="${u}" target="_blank" rel="noopener">ouvrir le CV TalentFlux</a>`; return; }
+    if (!showHtml(w, tfcvHtml(cv, { letter: cvLetter(id), accent }), 'le CV TalentFlux')) return;
     $('#cvmsg').textContent = 'CV TalentFlux ouvert dans un nouvel onglet. Relisez-le avant envoi.';
   } catch (e) {
     if (w) w.close();

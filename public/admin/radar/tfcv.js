@@ -80,10 +80,10 @@ li::before{content:"·";position:absolute;left:1px;color:#888;font-weight:700}
 .sys{margin-top:8px;background:#f0f0ed;border-radius:6px;padding:8px 11px;font-size:8.5pt}.sys b{color:#1b1b1b;font-weight:600}
 footer{display:flex;justify-content:space-between;gap:20px;margin-top:18px;padding-top:9px;border-top:1px solid #e4e4e0;font-size:7pt;color:#999;break-inside:avoid}
 footer .r{color:${a.main};font-weight:500;text-align:right;max-width:55mm}
-@media print{html{background:none}.bar{display:none}.page{margin:0;box-shadow:none;width:auto;min-height:0}}
+@media print{html,body{background:#fff}.bar{display:none!important}.page{margin:0;box-shadow:none;width:auto;min-height:0;display:block;visibility:visible}}
 </style></head><body>
 <div class="bar">${esc(L.bar)}
-<button onclick="window.print()">${esc(L.pdf)}</button>
+<button onclick="(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => setTimeout(() => window.print(), 150))">${esc(L.pdf)}</button>
 <span style="opacity:.7">${esc(L.hint)}</span></div>
 <div class="page"${editable ? ' contenteditable="true" spellcheck="true"' : ''}>
 <header class="top"><div class="brand"><b>TalentFlux</b> · ${esc(L.region)}</div><div class="conf">🔒 ${esc(L.conf)}</div></header>
