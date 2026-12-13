@@ -10,7 +10,8 @@ const cors = {
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
-async function claude(prompt: string, maxTokens = 1500, tools?: unknown[]): Promise<string> {
+// Le modèle peut réfléchir avant de répondre : la limite doit laisser de la place à la réflexion ET à la réponse.
+async function claude(prompt: string, maxTokens = 8000, tools?: unknown[]): Promise<string> {
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
@@ -27,7 +28,9 @@ async function claude(prompt: string, maxTokens = 1500, tools?: unknown[]): Prom
   });
   if (!r.ok) throw new Error(`Anthropic ${r.status}: ${(await r.text()).slice(0, 200)}`);
   const d = await r.json();
-  return (d.content ?? []).map((c: { text?: string }) => c.text ?? '').join('');
+  const text = (d.content ?? []).filter((c: { type?: string }) => c.type === 'text').map((c: { text?: string }) => c.text ?? '').join('');
+  if (!text.trim()) throw new Error(`Réponse vide de Claude (arrêt : ${d.stop_reason ?? 'inconnu'})`);
+  return text;
 }
 const parseJson = (t: string) => {
   const m = t.match(/[\[{][\s\S]*[\]}]/);
@@ -64,14 +67,14 @@ Tu es recruteur senior. Garde uniquement les annonces que ce candidat pourrait r
     if (body.action === 'enrich') {
       // Numéro public de l'entreprise (standard ou RH), trouvé par recherche web.
       const t = await claude(`Trouve le numéro de téléphone public principal en Suisse de l'entreprise « ${String(body.company ?? '').slice(0, 120)} »${body.location ? ` (annonce située à ${String(body.location).slice(0, 80)})` : ''}. Privilégie le standard du site suisse le plus proche du lieu, ou le service RH s'il est publié. Uniquement des numéros d'entreprise publiés (site officiel, registre, annuaire professionnel), jamais un numéro personnel.
-Termine ta réponse par une seule ligne JSON strict : {"phone":"+41 xx xxx xx xx" ou null,"website":"https://…" ou null,"source":"URL où le numéro figure" ou null}`, 1200, [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3, user_location: { type: 'approximate', country: 'CH' } }]);
+Termine ta réponse par une seule ligne JSON strict : {"phone":"+41 xx xxx xx xx" ou null,"website":"https://…" ou null,"source":"URL où le numéro figure" ou null}`, 8000, [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3, user_location: { type: 'approximate', country: 'CH' } }]);
       const m = t.match(/\{[^{}]*"phone"[^{}]*\}/g);
       const r = m ? JSON.parse(m[m.length - 1]) : { phone: null };
       if (r.phone && !/^[+0][\d\s().-]{8,}$/.test(String(r.phone).trim())) r.phone = null;
       return json(r);
     }
     if (body.action === 'pitch') {
-      const t = await claude(String(body.prompt ?? '').slice(0, 8000), 900);
+      const t = await claude(String(body.prompt ?? '').slice(0, 8000), 8000);
       return json({ text: t.trim() });
     }
     return json({ error: 'Action inconnue' }, 400);

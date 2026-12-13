@@ -214,7 +214,7 @@ Entreprise : ${c.name || s.name}. ${c.contact ? 'Contact : ' + c.contact + '.' :
 Annonces ouvertes :\n${offers}
 ${cand ? `Angle : présenter un candidat anonymisé qui correspond, sans nom ni employeur : ${cand}` : 'Angle : si une annonce est ouverte depuis plus de 3 semaines, le mentionner avec tact (poste difficile à pourvoir, réseau passif). Sinon, proposer un échange de 15 minutes.'}
 Commence par une ligne « Objet : … », puis le corps, puis cette signature exacte :\n${SIG}\nRéponds uniquement avec l'e-mail.`;
-  try { const r = await ai({ action: 'pitch', prompt }); $('#pt').value = r.text; $('#pm').textContent = 'Relisez et ajustez avant envoi.'; }
+  try { const r = await ai({ action: 'pitch', prompt }); if (!r.text?.trim()) throw new Error('réponse vide'); $('#pt').value = r.text; $('#pm').textContent = 'Relisez et ajustez avant envoi.'; }
   catch (e) {
     $('#pm').textContent = 'Rédaction par Claude indisponible (' + e.message + '). Modèle de base ci-dessous.';
     $('#pt').value = `Objet : Vos recrutements chez ${c.name || s.name}\n\nMadame, Monsieur,\n\nJ'ai vu que vous recrutez actuellement :\n${offers}\n\nTalentFlux accompagne les entreprises de Suisse romande par approche directe, auprès de candidats qui ne répondent pas aux annonces. Notre tarif : ${tarif}.\n\nSeriez-vous disponible 15 minutes cette semaine pour en parler ?\n\nMeilleures salutations\n\n${SIG}`;
