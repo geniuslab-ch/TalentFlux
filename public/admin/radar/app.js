@@ -132,8 +132,10 @@ function adContacts(k) {
   }
   return out;
 }
-const NONE_RE = /^Contacts RH : aucun contact trouvé/;
+const NONE_RE = /^Contacts RH : aucun contact trouvé sur /;
+const NOSITE_RE = /^Contacts RH : site web introuvable/;
 const hrNone = (k) => (co(k).hist || []).some((h) => NONE_RE.test(h.t));
+const hrNoSite = (k) => !co(k).website && (co(k).hist || []).some((h) => NOSITE_RE.test(h.t));
 const hasHr = (k) => { const c = co(k), a = adContacts(k)[0]; return !!(c.contact || c.email || c.phone || (c.hr_emails || []).length || a); };
 // Barre de progression : avance selon la durée estimée, se termine à la fin réelle.
 function progress(host, secs, label) {
@@ -145,6 +147,7 @@ function progress(host, secs, label) {
 function hrCell(k) {
   const c = co(k), a = adContacts(k)[0];
   const name = c.contact || a?.name, mail = c.email || a?.email || (c.hr_emails || [])[0];
+  if (!name && !mail && hrNoSite(k)) return `<button class="co small" data-co="${esc(k)}">Site à saisir</button>`;
   if (!name && !mail) return hrNone(k) ? `<span class="muted">Pas de contact</span>` : `<span data-hrbox="${esc(k)}"><button data-hrcontact="${esc(k)}" data-quick="1" class="small">Chercher</button></span>`;
   return `${name ? esc(name) : ''}${name && mail ? '<br>' : ''}${mail ? `<a href="mailto:${esc(mail)}">${esc(mail)}</a>` : ''}`;
 }
@@ -152,6 +155,7 @@ function hrCell(k) {
 function hrLine(k) {
   const c = co(k), a = adContacts(k)[0];
   const name = c.contact || a?.name, mail = c.email || a?.email || (c.hr_emails || [])[0], tel = c.phone || a?.phone;
+  if (!name && !mail && !tel && hrNoSite(k)) return `<span class="small muted">Contact RH : site web de l'entreprise introuvable</span> <button class="co small" data-co="${esc(k)}">Ajouter le site</button>`;
   if (!name && !mail && !tel) return hrNone(k)
     ? `<span class="small muted">Contact RH : pas de contact trouvé</span> <button class="co small" data-hrcontact="${esc(k)}" data-quick="1">Réessayer</button>`
     : `<span data-hrbox="${esc(k)}"><button data-hrcontact="${esc(k)}" data-quick="1">Chercher le contact RH</button></span>`;
@@ -168,7 +172,8 @@ async function findHr(k, silent) {
   }
   const p = res.people?.[0];
   const found = (res.emails || []).length || (res.phones || []).length || (res.people || []).length;
-  if (!found) { await saveCo(k, res.website ? { website: res.website } : {}, 'Contacts RH : aucun contact trouvé' + (res.noSite ? ' (site web introuvable)' : ` sur ${res.website}`), silent); return { ...res, none: true }; }
+  if (res.noSite) { await saveCo(k, {}, 'Contacts RH : site web introuvable, à saisir dans la fiche', silent); return { ...res, none: true }; }
+  if (!found) { await saveCo(k, { website: res.website }, `Contacts RH : aucun contact trouvé sur ${res.website}`, silent); return { ...res, none: true }; }
   const patch = { website: res.website || c.website || null, hr_emails: res.emails || [] };
   if (!c.email && res.emails?.[0]) patch.email = res.emails[0];
   if (!c.phone && res.phones?.[0]) patch.phone = res.phones[0];
@@ -454,7 +459,7 @@ function renderCv() {
 <div class="bar" style="margin:10px 0 0"><button class="pri" data-tfcv="${esc(c.id)}">${p.tfcv ? 'Ouvrir le CV TalentFlux' : 'Créer le CV TalentFlux'}</button>${p.tfcv ? `<button data-tfcvnew="${esc(c.id)}">Régénérer</button>` : ''}<select id="tfacc" aria-label="Couleur du CV">${Object.keys(ACCENTS).map((k) => `<option${k === (p.tfaccent || 'bleu') ? ' selected' : ''}>${k}</option>`).join('')}</select><button data-rematch="${esc(c.id)}">Relancer le matching</button><button data-delcv="${esc(c.id)}">Supprimer ce CV</button><span class="small muted">Matching du ${frD((c.matched_at || '').slice(0, 10))}</span></div></div>
 ${p.error ? `<p class="small" style="color:var(--hot)">Claude n'a pas pu lire ce CV (${esc(p.error)}). Vérifiez que la fonction « ai » est déployée dans Supabase, puis relancez le matching.</p>` : ''}
 ${(p.searches || []).length ? `<div class="prof"><b>Recherches suggérées pour ce profil</b><div class="chips">${p.searches.map((q) => `<span class="chip">${esc(q)}</span>`).join('')}</div><div class="bar" style="margin:10px 0 0"><button class="pri" data-cvsearch="${esc(c.id)}">Chercher ces postes maintenant</button><span class="small muted">Ajoutées aussi à la mise à jour quotidienne.</span></div></div>` : ''}
-${(() => { const keys = [...new Set(ms.filter((m) => Number(m.score) >= 70).map((m) => m.j.company_key))]; const todo = keys.filter((k) => !hasHr(k) && !hrNone(k)); return keys.length ? `<div class="bar" id="bulkhr" style="margin:0 0 10px"><button data-bulkhr="${esc(c.id)}"${todo.length ? '' : ' disabled'}>${todo.length ? `Chercher les contacts RH des annonces ≥ 70 % (${todo.length} entreprise${todo.length > 1 ? 's' : ''})` : 'Contacts RH déjà recherchés pour les annonces ≥ 70 %'}</button></div>` : ''; })()}
+${(() => { const keys = [...new Set(ms.filter((m) => Number(m.score) >= 70).map((m) => m.j.company_key))]; const todo = keys.filter((k) => !hasHr(k) && !hrNone(k) && !hrNoSite(k)); return keys.length ? `<div class="bar" id="bulkhr" style="margin:0 0 10px"><button data-bulkhr="${esc(c.id)}"${todo.length ? '' : ' disabled'}>${todo.length ? `Chercher les contacts RH des annonces ≥ 70 % (${todo.length} entreprise${todo.length > 1 ? 's' : ''})` : 'Contacts RH déjà recherchés pour les annonces ≥ 70 %'}</button></div>` : ''; })()}
 <h3 style="font-size:20px">Annonces correspondantes</h3>${ms.map((m) => `<div class="m"><div class="pc">${esc(m.score)}</div><div><b>${okUrl(m.j.url) ? `<a href="${esc(m.j.url)}" target="_blank" rel="noopener">${esc(m.j.title)}</a>` : esc(m.j.title)}</b><div class="meta"><button class="co" data-co="${esc(m.j.company_key)}">${esc(m.j.company)}</button><span>${esc(m.j.location || '')}</span><span>${frD(m.j.posted_at)}</span>${co(m.j.company_key).status ? `<span class="st st-${co(m.j.company_key).status}">${esc(ST[co(m.j.company_key).status])}</span>` : ''}</div><p class="small" style="margin:4px 0">${esc(m.why)}</p><div class="bar" style="margin:6px 0 0">${hrLine(m.j.company_key)}</div><button data-pitchc="${esc(m.j.company_key)}">E-mail : présenter ce candidat</button></div></div>`).join('') || '<p class="muted">Aucune annonce pertinente pour l\'instant.</p>'}`;
 }
 
@@ -501,16 +506,16 @@ document.addEventListener('click', async (e) => {
     const k = d.hrcontact, host = d.quick ? (t.closest('[data-hrbox]') || t.parentElement) : $('#hrm');
     t.disabled = true; const pg = progress(host, 75, 'Recherche du contact RH… (jusqu\'à 2 min)');
     try { const r = await findHr(k); pg.done(); if (!d.quick) openCo(k); else { renderCos(); if (location.hash === '#candidats') renderCv(); } if (r.none && !d.quick) $('#hrm').textContent = 'Pas de contact trouvé.'; }
-    catch (err) { pg.done(); host.innerHTML = `<span class="small" style="color:var(--hot)">Contact RH : ${esc(err.message)}</span>`; }
+    catch (err) { pg.done(); host.innerHTML = `<span class="small" style="color:var(--hot)">Contact RH : ${esc(/401|token/i.test(err.message) ? 'clé Apify refusée, mettez à jour APIFY_TOKEN dans Supabase' : err.message)}</span>`; }
   }
   else if (d.bulkhr) {
     const cv = S.cvs.get(d.bulkhr), ms = (cv?.matches || []).filter((m) => Number(m.score) >= 70 && S.jobs.has(m.id));
-    const todo = [...new Set(ms.map((m) => S.jobs.get(m.id).company_key))].filter((k) => !hasHr(k) && !hrNone(k));
+    const todo = [...new Set(ms.map((m) => S.jobs.get(m.id).company_key))].filter((k) => !hasHr(k) && !hrNone(k) && !hrNoSite(k));
     if (!todo.length) return;
     const host = $('#bulkhr'); let done = 0, found = 0, fails = 0;
     const pg = progress(host, 75 * Math.ceil(todo.length / 3), `Contacts RH : 0/${todo.length} entreprises…`);
     const queue = [...todo];
-    const worker = async () => { while (queue.length) { const k = queue.shift(); try { const r = await findHr(k, true); if (!r.none) found++; } catch { fails++; } done++; pg.set(Math.max(5, (100 * done) / todo.length), `Contacts RH : ${done}/${todo.length} entreprises · ${found} trouvé(s)`); } };
+    const worker = async () => { while (queue.length) { const k = queue.shift(); try { const r = await findHr(k, true); if (!r.none) found++; } catch (e) { fails++; if (/40[13]|token/i.test(e.message)) { queue.length = 0; $('#cvmsg').textContent = 'Arrêt : clé Apify refusée. Mettez à jour APIFY_TOKEN dans Supabase.'; } } done++; pg.set(Math.max(5, (100 * done) / todo.length), `Contacts RH : ${done}/${todo.length} entreprises · ${found} trouvé(s)`); } };
     await Promise.all([worker(), worker(), worker()]); // 3 recherches en parallèle
     pg.done(); renderAll();
     $('#cvmsg').textContent = `Contacts RH : ${found} trouvé(s) sur ${todo.length} entreprise(s)${fails ? `, ${fails} en erreur` : ''}. Les autres sont marquées « pas de contact trouvé ».`;

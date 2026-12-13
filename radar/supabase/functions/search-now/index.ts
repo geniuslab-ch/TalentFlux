@@ -187,7 +187,7 @@ Deno.serve(async (req) => {
       const company = String(body.company ?? '').slice(0, 120);
       let website = String(body.website ?? '').trim();
       if (!website && company) {
-        const rows = await runActor('topapi~jobs-ch-scraper', { mode: 'companies', searchQueries: [company], companyNames: [company], maxItems: 1 }, 60).catch(() => []);
+        const rows = await runActor('topapi~jobs-ch-scraper', { mode: 'companies', searchQueries: [company], companyNames: [company], maxItems: 1 }, 60).catch((e) => { if (/ 40[123]:/.test(e.message)) throw e; return []; }); // une clé Apify refusée doit remonter, pas passer pour « site introuvable »
         const w = rows.flatMap((r) => walk(r)).find(([k, v]) => /website|homepage|^url$|companyUrl/i.test(k) && /^https?:\/\//.test(v) && !/jobs\.ch|jobup\.ch/.test(v));
         website = w ? w[1] : '';
       }
