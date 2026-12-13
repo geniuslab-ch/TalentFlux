@@ -135,8 +135,10 @@ function adContacts(k) {
 const NONE_RE = /^Contacts RH : aucun contact trouvé sur /;
 const NOSITE_RE = /^Contacts RH : site web introuvable/;
 const hrNone = (k) => (co(k).hist || []).some((h) => NONE_RE.test(h.t));
+const FORM_RE = /^Contacts RH : formulaire de contact (https?:\/\/\S+)/;
+const hrForm = (k) => { for (const h of co(k).hist || []) { const m = FORM_RE.exec(h.t); if (m) return m[1]; } return null; };
 const hrNoSite = (k) => !co(k).website && (co(k).hist || []).some((h) => NOSITE_RE.test(h.t));
-const hasHr = (k) => { const c = co(k), a = adContacts(k)[0]; return !!(c.contact || c.email || c.phone || (c.hr_emails || []).length || a); };
+const hasHr = (k) => { const c = co(k), a = adContacts(k)[0]; return !!(c.contact || c.email || c.phone || (c.hr_emails || []).length || a || hrForm(k)); };
 // Barre de progression : avance selon la durée estimée, se termine à la fin réelle.
 function progress(host, secs, label) {
   host.innerHTML = `<span class="pw"><span class="prog"><i></i></span><span class="small muted">${esc(label || 'Recherche…')}</span></span>`;
@@ -147,6 +149,7 @@ function progress(host, secs, label) {
 function hrCell(k) {
   const c = co(k), a = adContacts(k)[0];
   const name = c.contact || a?.name, mail = c.email || a?.email || (c.hr_emails || [])[0];
+  if (!name && !mail && hrForm(k) && okUrl(hrForm(k))) return `<a href="${esc(hrForm(k))}" target="_blank" rel="noopener">Formulaire</a>`;
   if (!name && !mail && hrNoSite(k)) return `<button class="co small" data-co="${esc(k)}">Site à saisir</button>`;
   if (!name && !mail) return hrNone(k) ? `<span class="muted">Pas de contact</span>` : `<span data-hrbox="${esc(k)}"><button data-hrcontact="${esc(k)}" data-quick="1" class="small">Chercher</button></span>`;
   return `${name ? esc(name) : ''}${name && mail ? '<br>' : ''}${mail ? `<a href="mailto:${esc(mail)}">${esc(mail)}</a>` : ''}`;
@@ -155,6 +158,7 @@ function hrCell(k) {
 function hrLine(k) {
   const c = co(k), a = adContacts(k)[0];
   const name = c.contact || a?.name, mail = c.email || a?.email || (c.hr_emails || [])[0], tel = c.phone || a?.phone;
+  if (!name && !mail && !tel && hrForm(k) && okUrl(hrForm(k))) return `<span class="small"><b>Contact RH :</b> pas d'e-mail publié · <a href="${esc(hrForm(k))}" target="_blank" rel="noopener">formulaire de contact</a></span>`;
   if (!name && !mail && !tel && hrNoSite(k)) return `<span class="small muted">Contact RH : site web de l'entreprise introuvable</span> <button class="co small" data-co="${esc(k)}">Ajouter le site</button>`;
   if (!name && !mail && !tel) return hrNone(k)
     ? `<span class="small muted">Contact RH : pas de contact trouvé</span> <button class="co small" data-hrcontact="${esc(k)}" data-quick="1">Réessayer</button>`
@@ -163,15 +167,23 @@ function hrLine(k) {
 }
 async function findHr(k, silent) {
   const c = co(k), s = coStats().find((x) => x.key === k);
-  const { data, error } = await sb.functions.invoke(FN_SEARCH, { body: { action: 'contact', company: c.name || s?.name || k, website: c.website || '' } });
+  let website = c.website || '', phone0 = null;
+  // 1. Site officiel (et standard) trouvés par Claude sur le web, si le site n'est pas encore connu.
+  if (!website) {
+    try { const e = await ai({ action: 'enrich', company: c.name || s?.name || k, location: s?.offers?.[0]?.location || '' }); website = e.website || ''; phone0 = e.phone || null; } catch { /* on laisse la fonction essayer jobs.ch */ }
+  }
+  // 2. Contacts publiés sur le site (Apify).
+  const { data, error } = await sb.functions.invoke(FN_SEARCH, { body: { action: 'contact', company: c.name || s?.name || k, website } });
   let res = data;
   if (error || data?.error) {
     const msg = data?.error || (await error.context?.json?.().catch(() => null))?.error || error.message;
     if (!/Site web introuvable/i.test(msg)) throw new Error(msg);
     res = { website: null, emails: [], phones: [], people: [], noSite: true };
   }
+  if (phone0 && !(res.phones || []).length) res.phones = [phone0];
   const p = res.people?.[0];
   const found = (res.emails || []).length || (res.phones || []).length || (res.people || []).length;
+  if (!found && res.contactPage) { await saveCo(k, { website: res.website || website || null }, `Contacts RH : formulaire de contact ${res.contactPage}`, silent); return { ...res, form: true }; }
   if (res.noSite) { await saveCo(k, {}, 'Contacts RH : site web introuvable, à saisir dans la fiche', silent); return { ...res, none: true }; }
   if (!found) { await saveCo(k, { website: res.website }, `Contacts RH : aucun contact trouvé sur ${res.website}`, silent); return { ...res, none: true }; }
   const patch = { website: res.website || c.website || null, hr_emails: res.emails || [] };
@@ -504,7 +516,7 @@ document.addEventListener('click', async (e) => {
   else if (d.cv) { cvSel = d.cv; renderCvList(); }
   else if (d.hrcontact) {
     const k = d.hrcontact, host = d.quick ? (t.closest('[data-hrbox]') || t.parentElement) : $('#hrm');
-    t.disabled = true; const pg = progress(host, 75, 'Recherche du contact RH… (jusqu\'à 2 min)');
+    t.disabled = true; const pg = progress(host, 100, 'Recherche du contact RH… (1 à 2 min)');
     try { const r = await findHr(k); pg.done(); if (!d.quick) openCo(k); else { renderCos(); if (location.hash === '#candidats') renderCv(); } if (r.none && !d.quick) $('#hrm').textContent = 'Pas de contact trouvé.'; }
     catch (err) { pg.done(); host.innerHTML = `<span class="small" style="color:var(--hot)">Contact RH : ${esc(/401|token/i.test(err.message) ? 'clé Apify refusée, mettez à jour APIFY_TOKEN dans Supabase' : err.message)}</span>`; }
   }
@@ -513,7 +525,7 @@ document.addEventListener('click', async (e) => {
     const todo = [...new Set(ms.map((m) => S.jobs.get(m.id).company_key))].filter((k) => !hasHr(k) && !hrNone(k) && !hrNoSite(k));
     if (!todo.length) return;
     const host = $('#bulkhr'); let done = 0, found = 0, fails = 0;
-    const pg = progress(host, 75 * Math.ceil(todo.length / 3), `Contacts RH : 0/${todo.length} entreprises…`);
+    const pg = progress(host, 100 * Math.ceil(todo.length / 3), `Contacts RH : 0/${todo.length} entreprises…`);
     const queue = [...todo];
     const worker = async () => { while (queue.length) { const k = queue.shift(); try { const r = await findHr(k, true); if (!r.none) found++; } catch (e) { fails++; if (/40[13]|token/i.test(e.message)) { queue.length = 0; $('#cvmsg').textContent = 'Arrêt : clé Apify refusée. Mettez à jour APIFY_TOKEN dans Supabase.'; } } done++; pg.set(Math.max(5, (100 * done) / todo.length), `Contacts RH : ${done}/${todo.length} entreprises · ${found} trouvé(s)`); } };
     await Promise.all([worker(), worker(), worker()]); // 3 recherches en parallèle

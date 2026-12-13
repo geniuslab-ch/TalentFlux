@@ -192,14 +192,15 @@ Deno.serve(async (req) => {
         website = w ? w[1] : '';
       }
       if (!website) return json({ error: "Site web introuvable : ajoutez l'adresse du site dans la fiche de l'entreprise, puis relancez." }, 404);
-      const rows = await runActor('akhil_rajesh~contact-details-scraper', { websites: [website], maxPagesPerSite: 10, includePeople: true, defaultPhoneCountry: 'CH' }, 90);
+      const rows = await runActor('akhil_rajesh~contact-details-scraper', { websites: [website], maxPagesPerSite: 10, includePeople: true, defaultPhoneCountry: 'CH', renderJavaScript: true }, 110);
       const all = rows.flatMap((r) => walk(r));
       const emails = rankEmails(all.flatMap(([, v]) => v.match(EMAIL_RE) || [])).slice(0, 8);
       const phones = [...new Set(all.filter(([k, v]) => /phone|tel/i.test(k) && /^[+0(][\d\s().\/-]{8,}$/.test(v.trim())).map(([, v]) => v.trim()))].slice(0, 4);
       const people = rows.flatMap((r) => (Array.isArray(r.people) ? r.people : []))
         .map((p) => ({ name: String(p.name ?? p.fullName ?? '').trim(), title: String(p.title ?? p.role ?? p.position ?? '').trim() }))
         .filter((p) => p.name && HR_TITLE.test(p.title)).slice(0, 5);
-      return json({ website, emails, phones, people });
+      const contactPage = rows.map((r) => r.contactFormPage || r.contactPage).find((u) => typeof u === 'string' && /^https?:\/\//.test(u)) || null;
+      return json({ website, emails, phones, people, contactPage });
     }
 
     // ---- Recherche immédiate : Indeed + jobs.ch/jobup.ch en parallèle ----
