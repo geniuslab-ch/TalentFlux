@@ -11,14 +11,23 @@ export const ACCENTS = {
   violet: { main: '#8a4fd3', soft: '#f4edfc', line: '#dccaf4' },
 };
 
+// Libellés fixes du modèle, par langue.
+export const LABELS = {
+  fr: { region: 'Suisse romande', conf: 'DOCUMENT CONFIDENTIEL — USAGE INTERNE', cand: 'CANDIDAT', expertise: "Domaines d'expertise", exp: 'Expérience professionnelle', edu: 'Formation', eduCert: 'Formation & certifications', skills: 'Langues & systèmes', foot: 'Document produit par TalentFlux — confidentiel, usage interne uniquement. Ne pas diffuser sans accord préalable.', footR: 'TalentFlux · Cabinet de recrutement · Suisse romande', bar: 'Retouchez le texte directement sur la page, puis', pdf: 'Enregistrer en PDF', hint: '(dans la fenêtre d\'impression, choisissez « Enregistrer au format PDF »)' },
+  en: { region: 'French-speaking Switzerland', conf: 'CONFIDENTIAL DOCUMENT — INTERNAL USE', cand: 'CANDIDATE', expertise: 'Areas of expertise', exp: 'Professional experience', edu: 'Education', eduCert: 'Education & certifications', skills: 'Languages & systems', foot: 'Document produced by TalentFlux — confidential, internal use only. Do not distribute without prior consent.', footR: 'TalentFlux · Recruitment firm · French-speaking Switzerland', bar: 'Edit the text directly on the page, then', pdf: 'Save as PDF', hint: '(in the print dialog, choose "Save as PDF")' },
+  de: { region: 'Westschweiz', conf: 'VERTRAULICHES DOKUMENT — NUR FÜR INTERNEN GEBRAUCH', cand: 'KANDIDAT·IN', expertise: 'Fachgebiete', exp: 'Berufserfahrung', edu: 'Ausbildung', eduCert: 'Ausbildung & Zertifizierungen', skills: 'Sprachen & Systeme', foot: 'Von TalentFlux erstelltes Dokument — vertraulich, nur für den internen Gebrauch. Weitergabe nur mit vorheriger Zustimmung.', footR: 'TalentFlux · Personalberatung · Westschweiz', bar: 'Text direkt auf der Seite bearbeiten, dann', pdf: 'Als PDF speichern', hint: '(im Druckdialog « Als PDF speichern » wählen)' },
+  it: { region: 'Svizzera romanda', conf: 'DOCUMENTO CONFIDENZIALE — USO INTERNO', cand: 'CANDIDATO/A', expertise: 'Ambiti di competenza', exp: 'Esperienza professionale', edu: 'Formazione', eduCert: 'Formazione & certificazioni', skills: 'Lingue & sistemi', foot: 'Documento prodotto da TalentFlux — riservato, solo per uso interno. Non diffondere senza previo consenso.', footR: 'TalentFlux · Società di reclutamento · Svizzera romanda', bar: 'Modificate il testo direttamente sulla pagina, poi', pdf: 'Salva in PDF', hint: '(nella finestra di stampa, scegliete « Salva come PDF »)' },
+};
+
 const job = (j) => `<div class="job">
   <div class="jh"><b>${esc(j.role)}</b><span>${esc(j.dates)}</span></div>
   <div class="org">${esc(j.org)}${j.place ? ` — ${esc(j.place)}` : ''}</div>
   ${list(j.bullets).length ? `<ul>${list(j.bullets).map((b) => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}
 </div>`;
 
-export function tfcvHtml(cv, { letter = 'A', accent = 'bleu', editable = true } = {}) {
+export function tfcvHtml(cv, { letter = 'A', accent = 'bleu', editable = true, lang = 'fr' } = {}) {
   const a = ACCENTS[accent] || ACCENTS.bleu;
+  const L = LABELS[lang] || LABELS.fr;
   const d = cv || {};
   const sec = (t, body) => (body ? `<section><h2>${esc(t)}</h2>${body}</section>` : '');
   const exp = list(d.experience).map(job).join('');
@@ -30,8 +39,8 @@ export function tfcvHtml(cv, { letter = 'A', accent = 'bleu', editable = true } 
   const skills = list(d.skills).map((s) => `<div class="sys"><b>${esc(s.label)} :</b> ${esc(s.text)}</div>`).join('');
   const domain = String(d.domain || '').toUpperCase();
 
-  return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
-<title>TalentFlux — Candidat ${esc(letter)}${d.domain ? ' — ' + esc(d.domain) : ''}</title>
+  return `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8">
+<title>TalentFlux — ${esc(L.cand)} ${esc(letter)}${d.domain ? ' — ' + esc(d.domain) : ''}</title>
 <meta name="robots" content="noindex">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -73,23 +82,23 @@ footer{display:flex;justify-content:space-between;gap:20px;margin-top:18px;paddi
 footer .r{color:${a.main};font-weight:500;text-align:right;max-width:55mm}
 @media print{html{background:none}.bar{display:none}.page{margin:0;box-shadow:none;width:auto;min-height:0}}
 </style></head><body>
-<div class="bar">Retouchez le texte directement sur la page, puis
-<button onclick="window.print()">Enregistrer en PDF</button>
-<span style="opacity:.7">(dans la fenêtre d'impression, choisissez « Enregistrer au format PDF »)</span></div>
+<div class="bar">${esc(L.bar)}
+<button onclick="window.print()">${esc(L.pdf)}</button>
+<span style="opacity:.7">${esc(L.hint)}</span></div>
 <div class="page"${editable ? ' contenteditable="true" spellcheck="true"' : ''}>
-<header class="top"><div class="brand"><b>TalentFlux</b> · Suisse romande</div><div class="conf">🔒 DOCUMENT CONFIDENTIEL — USAGE INTERNE</div></header>
+<header class="top"><div class="brand"><b>TalentFlux</b> · ${esc(L.region)}</div><div class="conf">🔒 ${esc(L.conf)}</div></header>
 <div class="head"><div>
-  <span class="pill">⬡ CANDIDAT ${esc(letter)}${domain ? ' — ' + esc(domain) : ''}</span>
+  <span class="pill">⬡ ${esc(L.cand)} ${esc(letter)}${domain ? ' — ' + esc(domain) : ''}</span>
   <h1>${esc(d.title)}</h1>
   ${d.tagline ? `<div class="tag">${esc(d.tagline)}</div>` : ''}
 </div>${d.badge ? `<div class="badge">${esc(d.badge)}</div>` : ''}</div>
 ${d.summary ? `<div class="sum">${esc(d.summary)}</div>` : ''}
-${list(d.expertise).length ? sec("Domaines d'expertise", `<div class="chips">${list(d.expertise).map((x) => `<span>${esc(x)}</span>`).join('')}</div>`) : ''}
-${sec(d.experienceTitle || 'Expérience professionnelle', exp)}
+${list(d.expertise).length ? sec(L.expertise, `<div class="chips">${list(d.expertise).map((x) => `<span>${esc(x)}</span>`).join('')}</div>`) : ''}
+${sec(d.experienceTitle || L.exp, exp)}
 ${d.highlightsTitle ? sec(d.highlightsTitle, hi) : ''}
 ${d.extraTitle ? sec(d.extraTitle, extra) : ''}
-${edu || certs ? sec('Formation' + (certs ? ' & certifications' : ''), `<div class="grid"><div>${edu}</div><div>${certs}</div></div>`) : ''}
-${langs || skills ? sec(d.skillsTitle || 'Langues & systèmes', `${langs ? `<div class="langs">${langs}</div>` : ''}${skills}`) : ''}
-<footer><div>Document produit par TalentFlux — confidentiel, usage interne uniquement. Ne pas diffuser sans accord préalable.</div><div class="r">TalentFlux · Cabinet de recrutement · Suisse romande</div></footer>
+${edu || certs ? sec(certs ? L.eduCert : L.edu, `<div class="grid"><div>${edu}</div><div>${certs}</div></div>`) : ''}
+${langs || skills ? sec(d.skillsTitle || L.skills, `${langs ? `<div class="langs">${langs}</div>` : ''}${skills}`) : ''}
+<footer><div>${esc(L.foot)}</div><div class="r">${esc(L.footR)}</div></footer>
 </div></body></html>`;
 }

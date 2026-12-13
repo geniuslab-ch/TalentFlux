@@ -468,7 +468,7 @@ function renderCv() {
   if (!c) { $('#cvdetail').innerHTML = '<p class="muted">Choisissez un candidat ou déposez un CV.</p>'; return; }
   const p = c.profile || {}, ms = (c.matches || []).map((m) => ({ ...m, j: S.jobs.get(m.id) })).filter((m) => m.j);
   $('#cvdetail').innerHTML = `<div class="prof"><h3>${esc(c.name)}</h3><p style="margin:4px 0">${esc(p.title || '')}${p.seniority ? ' · ' + esc(p.seniority) : ''}${p.years ? ' · ' + esc(p.years) + ' ans' : ''}${p.location ? ' · ' + esc(p.location) : ''}</p>${p.summary ? `<p class="small" style="margin:6px 0">${esc(p.summary)}</p>` : ''}<div class="chips">${(p.skills || []).map((s) => `<span class="chip">${esc(s)}</span>`).join('')}${(p.languages || []).map((s) => `<span class="chip">${esc(s)}</span>`).join('')}</div>
-<div class="bar" style="margin:10px 0 0"><button class="pri" data-tfcv="${esc(c.id)}">${p.tfcv ? 'Ouvrir le CV TalentFlux' : 'Créer le CV TalentFlux'}</button>${p.tfcv ? `<button data-tfcvnew="${esc(c.id)}">Régénérer</button>` : ''}<select id="tfacc" aria-label="Couleur du CV">${Object.keys(ACCENTS).map((k) => `<option${k === (p.tfaccent || 'bleu') ? ' selected' : ''}>${k}</option>`).join('')}</select><button data-rematch="${esc(c.id)}">Relancer le matching</button><button data-delcv="${esc(c.id)}">Supprimer ce CV</button><span class="small muted">Matching du ${frD((c.matched_at || '').slice(0, 10))}</span></div></div>
+<div class="bar" style="margin:10px 0 0"><button class="pri" data-tfcv="${esc(c.id)}">${p.tfcv ? 'Ouvrir le CV TalentFlux' : 'Créer le CV TalentFlux'}</button>${p.tfcv ? `<button data-tfcvnew="${esc(c.id)}">Régénérer</button>` : ''}${p.tfcv ? cvLangs(c).map((l) => `<button data-tflang="${l}" data-cvid="${esc(c.id)}">${p['tfcv_' + l] ? 'CV en ' : 'Traduire en '}${LANG_NAMES[l]}</button>`).join('') : ''}<select id="tfacc" aria-label="Couleur du CV">${Object.keys(ACCENTS).map((k) => `<option${k === (p.tfaccent || 'bleu') ? ' selected' : ''}>${k}</option>`).join('')}</select><button data-rematch="${esc(c.id)}">Relancer le matching</button><button data-delcv="${esc(c.id)}">Supprimer ce CV</button><span class="small muted">Matching du ${frD((c.matched_at || '').slice(0, 10))}</span></div></div>
 ${p.error ? `<p class="small" style="color:var(--hot)">Claude n'a pas pu lire ce CV (${esc(p.error)}). Vérifiez que la fonction « ai » est déployée dans Supabase, puis relancez le matching.</p>` : ''}
 ${(p.searches || []).length ? `<div class="prof"><b>Recherches suggérées pour ce profil</b><div class="chips">${p.searches.map((q) => `<span class="chip">${esc(q)}</span>`).join('')}</div><div class="bar" style="margin:10px 0 0"><button class="pri" data-cvsearch="${esc(c.id)}">Chercher ces postes maintenant</button><span class="small muted">Ajoutées aussi à la mise à jour quotidienne.</span></div></div>` : ''}
 ${(() => { const keys = [...new Set(ms.filter((m) => Number(m.score) >= 70).map((m) => m.j.company_key))]; const todo = keys.filter((k) => !hasHr(k) && !hrNone(k) && !hrNoSite(k)); return keys.length ? `<div class="bar" id="bulkhr" style="margin:0 0 10px"><button data-bulkhr="${esc(c.id)}"${todo.length ? '' : ' disabled'}>${todo.length ? `Chercher les contacts RH des annonces ≥ 70 % (${todo.length} entreprise${todo.length > 1 ? 's' : ''})` : 'Contacts RH déjà recherchés pour les annonces ≥ 70 %'}</button></div>` : ''; })()}
@@ -476,6 +476,38 @@ ${(() => { const keys = [...new Set(ms.filter((m) => Number(m.score) >= 70).map(
 }
 
 /* ---------- CV au format TalentFlux ---------- */
+const LANG_NAMES = { en: 'anglais', de: 'allemand', it: 'italien' };
+// Langues (hors français) que le candidat parle, d'après son profil ou son CV TalentFlux.
+function cvLangs(c) {
+  const p = c?.profile || {};
+  const txt = norm([...(p.languages || []), ...((p.tfcv?.languages || []).map((l) => l.lang))].join(' | '));
+  const out = [];
+  if (/angl|english|englisch|inglese/.test(txt)) out.push('en');
+  if (/allem|german|deutsch|tedesco/.test(txt)) out.push('de');
+  if (/ital/.test(txt)) out.push('it');
+  return out;
+}
+async function openTfcvLang(id, lang, force) {
+  const c = S.cvs.get(id); if (!c?.profile?.tfcv) return;
+  const key = 'tfcv_' + lang, accent = $('#tfacc')?.value || c.profile.tfaccent || 'bleu';
+  const w = window.open('', '_blank');
+  if (w) w.document.write(`<p style="font:16px system-ui;padding:40px">Claude traduit le CV en ${LANG_NAMES[lang]}… (30 à 60 secondes)</p>`);
+  try {
+    let cv = c.profile[key];
+    if (!cv || force) {
+      $('#cvmsg').textContent = `Traduction du CV en ${LANG_NAMES[lang]}…`;
+      cv = (await ai({ action: 'tfcv_tr', cv: c.profile.tfcv, lang })).cv;
+      const profile = { ...c.profile, [key]: cv };
+      await sb.from('radar_cvs').update({ profile }).eq('id', id);
+      S.cvs.set(id, { ...c, profile }); renderCv();
+    }
+    const html = tfcvHtml(cv, { letter: cvLetter(id), accent, lang });
+    if (w) { w.document.open(); w.document.write(html); w.document.close(); }
+    else { const u = URL.createObjectURL(new Blob([html], { type: 'text/html' })); $('#cvmsg').innerHTML = `Fenêtre bloquée : <a href="${u}" target="_blank" rel="noopener">ouvrir le CV (${LANG_NAMES[lang]})</a>`; return; }
+    $('#cvmsg').textContent = `CV en ${LANG_NAMES[lang]} ouvert dans un nouvel onglet. Relisez-le avant envoi.`;
+  } catch (e) { if (w) w.close(); $('#cvmsg').textContent = 'Traduction impossible : ' + e.message; }
+}
+
 // Lettre du candidat : ordre d'import (le premier CV = A).
 const cvLetter = (id) => { const i = [...S.cvs.values()].sort((a, b) => (a.created_at || '').localeCompare(b.created_at || '')).findIndex((c) => c.id === id); return String.fromCharCode(65 + Math.max(0, i) % 26); };
 async function openTfcv(id, force) {
@@ -491,6 +523,7 @@ async function openTfcv(id, force) {
       cv = (await ai({ action: 'tfcv', text: c.text })).cv;
     }
     const profile = { ...(c.profile || {}), tfcv: cv, tfaccent: accent };
+    if (force) for (const l of Object.keys(LANG_NAMES)) delete profile['tfcv_' + l]; // traductions à refaire après une nouvelle version
     await sb.from('radar_cvs').update({ profile }).eq('id', id);
     S.cvs.set(id, { ...c, profile }); renderCv();
     const html = tfcvHtml(cv, { letter: cvLetter(id), accent });
@@ -535,6 +568,7 @@ document.addEventListener('click', async (e) => {
   else if (d.findphone) { t.disabled = true; t.textContent = 'Recherche…'; try { if (!(await findPhone(d.findphone))) { t.textContent = 'Introuvable'; } } catch (err) { t.disabled = false; t.textContent = 'Réessayer'; $('#phM').textContent = 'Recherche impossible : ' + err.message; } }
   else if (d.tfcv) openTfcv(d.tfcv, false);
   else if (d.tfcvnew) openTfcv(d.tfcvnew, true);
+  else if (d.tflang) openTfcvLang(d.cvid, d.tflang, false);
   else if (d.cvsearch) { t.disabled = true; await searchForCv(d.cvsearch); }
   else if (d.rematch) { const c = S.cvs.get(d.rematch); if (c) matchCv(c.text || '', c.file || c.name, c.id); }
   else if (d.delcv) { $('#cvmsg').textContent = ''; S.cvs.delete(d.delcv); cvSel = null; renderCvList(); await sb.from('radar_cvs').delete().eq('id', d.delcv); }

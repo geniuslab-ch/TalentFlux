@@ -84,6 +84,16 @@ CV :
 ${String(body.text ?? '').slice(0, 16000)}`, 16000);
       return json({ cv: parseJson(t) });
     }
+    if (body.action === 'tfcv_tr') {
+      // Traduction d'un CV TalentFlux (JSON) dans une langue parlée par le candidat.
+      const names: Record<string, string> = { en: 'anglais (British English, ton CV professionnel)', de: 'allemand (Hochdeutsch, usage suisse : ss au lieu de ß)', it: 'italien (usage suisse)' };
+      const lang = String(body.lang ?? '');
+      if (!names[lang]) return json({ error: 'Langue non prise en charge' }, 400);
+      const t = await claude(`Traduis ce CV anonymisé en ${names[lang]}. Garde exactement la même structure JSON et les mêmes clés ; traduis toutes les valeurs texte (titres de section, intitulés, puces, niveaux de langue, mois des dates), sans rien ajouter ni retirer. Garde tels quels les noms propres de normes, certifications, logiciels et intitulés de poste déjà en anglais. Écriture neutre quant au genre. Réponds uniquement avec le JSON.
+
+${JSON.stringify(body.cv ?? {}).slice(0, 30000)}`, 16000);
+      return json({ cv: parseJson(t) });
+    }
     if (body.action === 'pitch') {
       const t = await claude(String(body.prompt ?? '').slice(0, 8000), 8000);
       return json({ text: t.trim() });
