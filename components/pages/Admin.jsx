@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabase";
 import {
   Users, Briefcase, Star, Trophy, LogOut, Plus, X,
   ChevronDown, ChevronUp, Search, RefreshCw, AlertTriangle,
-  CheckCircle, Clock, Link2, Eye, Save, Shield, Zap, Sparkles, Bot, Inbox, ArrowRight
+  CheckCircle, Clock, Link2, Eye, Save, Shield, Zap, Sparkles, Bot, Inbox, ArrowRight, Radar
 } from "lucide-react";
 
 // ── Design tokens ─────────────────────────────────────────
@@ -1703,6 +1703,11 @@ export default function Admin() {
               </button>
             );
           })}
+          <a href="/admin/radar"
+            style={{ width: "100%", padding: "10px 12px", borderRadius: 10, display: "flex", alignItems: "center", gap: 10, marginTop: 10, borderTop: `1px solid ${C.border}`, textDecoration: "none" }}>
+            <Radar size={16} style={{ color: C.subtle }} />
+            <span style={{ color: C.subtle, fontSize: ".88rem" }}>Radar prospection</span>
+          </a>
         </nav>
 
         {/* Logout */}
