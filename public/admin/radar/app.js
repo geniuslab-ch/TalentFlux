@@ -90,7 +90,8 @@ function jobRow(g) {
   const links = g.urls.map(([s, u]) => (okUrl(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(s)}</a>` : esc(s))).join(' · ');
   const u0 = okUrl(g.urls[0][1]);
   return `<article class="job"><div><h3>${u0 ? `<a href="${esc(u0)}" target="_blank" rel="noopener">${esc(g.title)}</a>` : esc(g.title)}</h3>
-<div class="meta"><button class="co" data-co="${esc(g.company_key)}">${esc(g.company)}</button><span>${esc(g.location || '')}</span>${g.contact_name ? `<span>Contact : ${esc(g.contact_name)}</span>` : ''}${co(g.company_key).phone ? `<a class="tel" href="${esc(telHref(co(g.company_key).phone))}">${esc(co(g.company_key).phone)}</a>` : ''}<span>${g.posted_at ? 'publiée le ' + frD(g.posted_at) + (a != null ? ' · ' + a + ' j' : '') : ''}</span><span>${links}</span></div>
+<div class="meta"><button class="co" data-co="${esc(g.company_key)}">${esc(g.company)}</button><span>${esc(g.location || '')}</span><span>${g.posted_at ? 'publiée le ' + frD(g.posted_at) + (a != null ? ' · ' + a + ' j' : '') : ''}</span><span>${links}</span></div>
+<div style="margin-top:5px">${ctcLine(g.company_key, g)}</div>
 <div class="chips">${isNew(g) ? '<span class="chip new">Nouvelle</span>' : ''}${isOld(g) ? `<span class="chip old">Ouverte depuis ${Math.floor(a / 7)} sem.</span>` : ''}${st === 'cold' ? '<span class="chip relance">Cold à relancer : poste toujours ouvert</span>' : ''}${st && st !== 'cold' ? `<span class="chip st st-${st}">${esc(ST[st])}</span>` : ''}${verts(g.title).map((v) => `<span class="chip">${esc(v)}</span>`).join('')}${g.job_type && g.job_type !== 'N/A' ? `<span class="chip">${esc(g.job_type)}</span>` : ''}${isAg(g.company) ? '<span class="chip">Agence</span>' : ''}</div></div>
 <div class="acts">${stSel(g.company_key)}<button data-pitch="${esc(g.company_key)}">E-mail</button><button data-hide="${esc(g.id)}" aria-label="Masquer cette annonce">Masquer</button></div></article>`;
 }
@@ -154,7 +155,19 @@ function hrCell(k) {
   if (!name && !mail) return hrNone(k) ? `<span class="muted">Pas de contact</span>` : `<span data-hrbox="${esc(k)}"><button data-hrcontact="${esc(k)}" data-quick="1" class="small">Chercher</button></span>`;
   return `${name ? esc(name) : ''}${name && mail ? '<br>' : ''}${mail ? `<a href="mailto:${esc(mail)}">${esc(mail)}</a>` : ''}`;
 }
-// Ligne « contact RH » sous une annonce correspondante (onglet Candidats).
+// Téléphone et e-mail de l'entreprise, sur une ligne : contact de l'annonce d'abord, puis fiche entreprise, puis autres annonces et site web.
+function ctcInfo(k, j) {
+  const c = co(k), a = adContacts(k)[0];
+  return { name: j?.contact_name || c.contact || a?.name, mail: j?.contact_email || c.email || a?.email || (c.hr_emails || [])[0], tel: j?.contact_phone || c.phone || a?.phone };
+}
+function ctcLine(k, j) {
+  const i = ctcInfo(k, j);
+  if (!i.name && !i.mail && !i.tel) return hrLine(k);
+  const bits = [i.name ? `<b>${esc(i.name)}</b>` : '', i.tel ? `Tél. <a class="tel" href="${esc(telHref(i.tel))}">${esc(i.tel)}</a>` : '', i.mail ? `E-mail <a href="mailto:${esc(i.mail)}">${esc(i.mail)}</a>` : ''].filter(Boolean);
+  const miss = !i.tel ? `<button class="co small" data-findphone="${esc(k)}">trouver le téléphone</button>` : !i.mail ? `<span data-hrbox="${esc(k)}"><button class="co small" data-hrcontact="${esc(k)}" data-quick="1">trouver l'e-mail</button></span>` : '';
+  return `<span class="small">${bits.join(' · ')}${miss ? ' · ' + miss : ''}</span>`;
+}
+// Ligne « contact RH » quand rien n'est encore connu (boutons de recherche et états).
 function hrLine(k) {
   const c = co(k), a = adContacts(k)[0];
   const name = c.contact || a?.name, mail = c.email || a?.email || (c.hr_emails || [])[0], tel = c.phone || a?.phone;
@@ -256,6 +269,7 @@ function openCo(k) {
   const c = co(k), s = coStats().find((x) => x.key === k) || { name: c.name || k, offers: [] }, st = c.status || '';
   openDr(`<button class="x" data-close>Fermer</button><h2 id="drT">${esc(c.name || s.name)}</h2>
 <p class="muted small">${s.offers.length} annonce(s) suivie(s)${isAg(s.name) ? ' · agence de placement' : ''}</p>
+<p style="margin:4px 0 10px">${ctcLine(k, null)}</p>
 <div class="stb">${Object.entries(ST).map(([v, l]) => `<button data-setst="${v}" aria-pressed="${v === st}" class="${v ? 'st-' + v : ''}">${esc(l.split(' · ')[0])}</button>`).join('')}</div>
 <form id="coF"><label>Contact (nom, fonction)<input name="contact" value="${esc(c.contact || '')}"></label>
 <label>E-mail<input name="email" type="email" value="${esc(c.email || '')}"></label>
@@ -291,7 +305,7 @@ async function pitch(k, cand) {
   const lang0 = getLang();
   openDr(`<button class="x" data-close>Fermer</button><h2 id="drT">E-mail pour ${esc(c.name || s.name)}</h2>
 <div class="bar" style="margin:10px 0 4px"><label class="small" for="plang">Langue</label><select id="plang"><option value="fr"${lang0 === 'fr' ? ' selected' : ''}>Français</option><option value="en"${lang0 === 'en' ? ' selected' : ''}>English</option></select><button id="pregen">Régénérer</button></div>
-<p class="muted small" id="pm"></p><textarea id="pt" style="min-height:340px"></textarea><div class="bar" style="margin-top:8px"><button id="pc" class="pri">Copier</button>${c.email ? `<a href="mailto:${esc(c.email)}">Ouvrir dans la messagerie</a> <span class="small muted">${esc(c.email)}</span>` : ''}</div>`);
+<p class="muted small" id="pm"></p><textarea id="pt" style="min-height:340px"></textarea><div class="bar" style="margin-top:8px"><button id="pc" class="pri">Copier</button>${(() => { const i = ctcInfo(k, s.offers?.[0]); return (i.mail ? `<a href="mailto:${esc(i.mail)}">Ouvrir dans la messagerie</a> <span class="small muted">${esc(i.mail)}</span>` : '') + (i.tel ? ` <span class="small">Tél. <a href="${esc(telHref(i.tel))}">${esc(i.tel)}</a></span>` : ''); })()}</div>`);
   $('#pc').onclick = async () => { try { await navigator.clipboard.writeText($('#pt').value); $('#pc').textContent = 'Copié'; } catch { $('#pt').select(); } };
   const offersFr = s.offers.slice(0, 6).map((g) => `- ${g.title} (${g.location || ''}, publiée le ${g.posted_at || '?'}, ouverte depuis ${age(g.posted_at) ?? '?'} jours)`).join('\n') || '- aucune annonce précise';
   const offersEn = s.offers.slice(0, 6).map((g) => `- ${g.title} (${g.location || ''}, posted ${g.posted_at || '?'}, open for ${age(g.posted_at) ?? '?'} days)`).join('\n') || '- no specific opening';
@@ -472,7 +486,7 @@ function renderCv() {
 ${p.error ? `<p class="small" style="color:var(--hot)">Claude n'a pas pu lire ce CV (${esc(p.error)}). Vérifiez que la fonction « ai » est déployée dans Supabase, puis relancez le matching.</p>` : ''}
 ${(p.searches || []).length ? `<div class="prof"><b>Recherches suggérées pour ce profil</b><div class="chips">${p.searches.map((q) => `<span class="chip">${esc(q)}</span>`).join('')}</div><div class="bar" style="margin:10px 0 0"><button class="pri" data-cvsearch="${esc(c.id)}">Chercher ces postes maintenant</button><span class="small muted">Ajoutées aussi à la mise à jour quotidienne.</span></div></div>` : ''}
 ${(() => { const keys = [...new Set(ms.filter((m) => Number(m.score) >= 70).map((m) => m.j.company_key))]; const todo = keys.filter((k) => !hasHr(k) && !hrNone(k) && !hrNoSite(k)); return keys.length ? `<div class="bar" id="bulkhr" style="margin:0 0 10px"><button data-bulkhr="${esc(c.id)}"${todo.length ? '' : ' disabled'}>${todo.length ? `Chercher les contacts RH des annonces ≥ 70 % (${todo.length} entreprise${todo.length > 1 ? 's' : ''})` : 'Contacts RH déjà recherchés pour les annonces ≥ 70 %'}</button></div>` : ''; })()}
-<h3 style="font-size:20px">Annonces correspondantes</h3>${ms.map((m) => `<div class="m"><div class="pc">${esc(m.score)}</div><div><b>${okUrl(m.j.url) ? `<a href="${esc(m.j.url)}" target="_blank" rel="noopener">${esc(m.j.title)}</a>` : esc(m.j.title)}</b><div class="meta"><button class="co" data-co="${esc(m.j.company_key)}">${esc(m.j.company)}</button><span>${esc(m.j.location || '')}</span><span>${frD(m.j.posted_at)}</span>${co(m.j.company_key).status ? `<span class="st st-${co(m.j.company_key).status}">${esc(ST[co(m.j.company_key).status])}</span>` : ''}</div><p class="small" style="margin:4px 0">${esc(m.why)}</p><div class="bar" style="margin:6px 0 0">${hrLine(m.j.company_key)}</div><button data-pitchc="${esc(m.j.company_key)}">E-mail : présenter ce candidat</button></div></div>`).join('') || '<p class="muted">Aucune annonce pertinente pour l\'instant.</p>'}`;
+<h3 style="font-size:20px">Annonces correspondantes</h3>${ms.map((m) => `<div class="m"><div class="pc">${esc(m.score)}</div><div><b>${okUrl(m.j.url) ? `<a href="${esc(m.j.url)}" target="_blank" rel="noopener">${esc(m.j.title)}</a>` : esc(m.j.title)}</b><div class="meta"><button class="co" data-co="${esc(m.j.company_key)}">${esc(m.j.company)}</button><span>${esc(m.j.location || '')}</span><span>${frD(m.j.posted_at)}</span>${co(m.j.company_key).status ? `<span class="st st-${co(m.j.company_key).status}">${esc(ST[co(m.j.company_key).status])}</span>` : ''}</div><p class="small" style="margin:4px 0">${esc(m.why)}</p><div class="bar" style="margin:6px 0 0">${ctcLine(m.j.company_key, m.j)}</div><button data-pitchc="${esc(m.j.company_key)}">E-mail : présenter ce candidat</button></div></div>`).join('') || '<p class="muted">Aucune annonce pertinente pour l\'instant.</p>'}`;
 }
 
 /* ---------- CV au format TalentFlux ---------- */
@@ -570,7 +584,7 @@ document.addEventListener('click', async (e) => {
     pg.done(); renderAll();
     $('#cvmsg').textContent = `Contacts RH : ${found} trouvé(s) sur ${todo.length} entreprise(s)${fails ? `, ${fails} en erreur` : ''}. Les autres sont marquées « pas de contact trouvé ».`;
   }
-  else if (d.findphone) { t.disabled = true; t.textContent = 'Recherche…'; try { if (!(await findPhone(d.findphone))) { t.textContent = 'Introuvable'; } } catch (err) { t.disabled = false; t.textContent = 'Réessayer'; $('#phM').textContent = 'Recherche impossible : ' + err.message; } }
+  else if (d.findphone) { t.disabled = true; t.textContent = 'recherche…'; try { if (!(await findPhone(d.findphone))) { t.textContent = 'Introuvable'; } } catch (err) { t.disabled = false; t.textContent = 'Réessayer'; $('#phM').textContent = 'Recherche impossible : ' + err.message; } }
   else if (d.tfcv) openTfcv(d.tfcv, false);
   else if (d.tfcvnew) openTfcv(d.tfcvnew, true);
   else if (d.tflang) openTfcvLang(d.cvid, d.tflang, false);
