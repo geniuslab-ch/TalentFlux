@@ -116,7 +116,7 @@ main.wrap{padding-top:22px;padding-bottom:60px}
   </div>
   <div class="bar">
     <input type="search" id="fq" placeholder="Filtrer : poste, entreprise, lieu" aria-label="Filtrer">
-    <select id="fsrc" aria-label="Source"><option value="">Toutes sources</option><option>Indeed</option><option>LinkedIn</option><option>jobs.ch</option><option>jobup.ch</option></select>
+    <select id="fsrc" aria-label="Source"><option value="">Toutes sources</option><option>Indeed</option><option>LinkedIn</option><option>jobs.ch</option><option>jobup.ch</option><option>Mandat</option></select>
     <select id="fcan" aria-label="Canton"><option value="">Tous cantons</option></select>
     <select id="fvert" aria-label="Verticale"><option value="">Toutes verticales</option></select>
     <select id="fage" aria-label="Ancienneté"><option value="">Toutes dates</option><option value="new">Nouvelles (7 j)</option><option value="old">Ouvertes 3 sem. et plus</option></select>
@@ -190,6 +190,10 @@ textarea{width:100%;min-height:140px}
   <div class="live">
     <h2>Sourcer des candidats LinkedIn pour un poste</h2>
     <div class="bar"><input type="search" id="sjq" placeholder="Filtrer les annonces : poste, entreprise" aria-label="Filtrer les annonces" style="flex:1 1 200px"><select id="sjob" aria-label="Annonce" style="flex:2 1 320px"></select></div>
+    <details id="sman" style="margin:4px 0 10px"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600">Ou utiliser une offre qui n'est pas dans les annonces (texte, PDF, Word)</summary>
+      <textarea id="sjt" placeholder="Collez ici le texte de l'offre ou du mandat client…" style="min-height:150px;font-size:14px"></textarea>
+      <div class="bar" style="margin-top:8px"><input type="file" id="sjf" accept=".pdf,.docx,.txt" aria-label="Fichier de l'offre"><button class="pri" id="suse">Utiliser cette offre</button><span class="small muted" id="sumsg"></span></div>
+    </details>
     <div class="bar"><button class="pri" id="sprep">1. Préparer la recherche</button><span class="small muted">Claude écrit des requêtes Google ciblées sur les profils LinkedIn publics, à partir de l'annonce.</span></div>
     <div id="sqbox" class="hide">
       <label class="small muted" for="sqt">Requêtes Google, une par ligne (modifiables)</label>

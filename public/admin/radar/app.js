@@ -21,6 +21,7 @@ const age = (s) => (s ? Math.round((toD(today()) - toD(s)) / 864e5) : null);
 const addDays = (s, n) => { const d = toD(s); d.setDate(d.getDate() + n); return fmt(d); };
 const frD = (s) => (s ? toD(s).toLocaleDateString('fr-CH', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const ckeyOf = (n) => norm(n).replace(/\b(sa|ag|sarl|gmbh|ltd|inc)\b/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'inconnu';
 const hash = (s) => { let h = 5381; for (const c of String(s)) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return h.toString(36); };
 
 const VERT = [['IT', /develop|developp|logiciel|software|devops|\bdata\b|cloud|informati|cyber|java|python|full.?stack|\bai\b|\bia\b|dynamics|php|symfony|c\+\+/], ['Ingénierie', /ingenieur|engineer|methodes|\bcvc\b|electri|mecani|automati/], ['Finance', /comptab|financ|fiduci|controll|audit|tresor|accountant|fiscal|structured product/], ['Paysagisme', /paysag|jardin|horticul|arbor/], ['Juridique', /jurid|juriste|avocat|legal|notai|compliance/], ['BTP', /chantier|construction|batiment|macon|charpent|sanitaire|chauffage|facade|genie civil|conducteur de travaux|site manager/], ['Immobilier', /immobil|gerance|gerant|regie|courtier|property/], ['Commercial', /commercial|vente|sales|business develop|representant/], ['Pharma & Life Sciences', /pharma|regulator|reglementaire|\bgmp\b|13485|medical device|dispositif|life science|biotech|clinical|clinique|pharmacovigil|\bqa\b|assurance qualite|quality assurance/], ['Télécom', /telecom|reseau|network|\brf\b|\bran\b|fibre|voip|5g|4g/], ['Jeunes diplômés', /stagiaire|\bstage\b|junior|apprenti|graduate|trainee|jeune diplome/]];
@@ -579,6 +580,33 @@ ${all || !srcJob ? `<div class="small muted">Pour : ${esc(p.job_title || '')} �
 </div><div class="acts"><select data-pst="${esc(p.id)}" aria-label="Statut du profil">${Object.entries(PST).map(([v, l]) => `<option value="${v}"${v === p.status ? ' selected' : ''}>${l}</option>`).join('')}</select><button data-papp="${esc(p.id)}">Message d'approche</button><button data-pdel="${esc(p.id)}" aria-label="Retirer ce profil">Retirer</button></div></div>`).join('') || `<p class="empty">${srcJob ? 'Aucun profil pour ce poste. Préparez puis lancez la recherche ci-dessus.' : 'Choisissez une annonce pour commencer.'}</p>`;
 }
 function openSourcing(jobId) { srcJob = jobId; $('#sjq').value = ''; $('#sqbox').classList.add('hide'); $('#smsg').textContent = ''; location.hash = '#sourcing'; fillSrcJobs(); renderPros(); }
+// Offre collée ou déposée (PDF / Word) : Claude en tire poste, entreprise et lieu, puis elle est enregistrée comme « Mandat ».
+$('#sjf').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  $('#sumsg').textContent = 'Lecture du fichier…';
+  try { $('#sjt').value = (await fileText(f)).trim(); $('#sumsg').textContent = `Texte extrait de ${f.name}. Vérifiez-le, puis cliquez sur « Utiliser cette offre ».`; }
+  catch (err) { $('#sumsg').textContent = err.message; }
+  e.target.value = '';
+};
+$('#suse').onclick = async () => {
+  const text = $('#sjt').value.trim();
+  if (text.length < 60) { $('#sumsg').textContent = 'Collez le texte de l\'offre (au moins quelques lignes) ou déposez son fichier.'; return; }
+  const b = $('#suse'); b.disabled = true; $('#sumsg').textContent = 'Claude lit l\'offre…';
+  try {
+    const r = await ai({ action: 'pitch', prompt: `Lis cette offre d'emploi ou ce mandat de recrutement et réponds uniquement en JSON strict, sans texte autour : {"title":"intitulé du poste","company":"entreprise qui recrute, ou « Client confidentiel » si elle n'est pas nommée","location":"ville, canton (ex. Lausanne, VD) ou null"}\n\n${text.slice(0, 8000)}` });
+    const m = String(r.text || '').match(/\{[\s\S]*\}/); const x = m ? JSON.parse(m[0]) : {};
+    if (!x.title) throw new Error('intitulé du poste introuvable dans le texte');
+    const company = x.company || 'Client confidentiel';
+    const job = { id: 'm' + hash(text.slice(0, 3000)), title: String(x.title).slice(0, 200), company, company_key: ckeyOf(company), location: x.location || null, canton: (String(x.location || '').match(/\b(VD|GE|FR|VS|NE|JU|BE|ZH|BS|TI)\b/) || [])[1] || null, source: 'Mandat', url: null, posted_at: today(), first_seen: today(), last_seen: today(), description: text.slice(0, 4000), queries: ['mandat'] };
+    const { error } = await sb.from('radar_jobs').upsert(job, { onConflict: 'id' });
+    if (error) throw new Error(error.message);
+    S.jobs.set(job.id, { hidden: false, ...(S.jobs.get(job.id) || {}), ...job });
+    $('#sumsg').textContent = `Offre enregistrée : ${job.title} — ${company}. Préparation de la recherche…`;
+    $('#sman').open = false; srcJob = job.id; fillSrcJobs(); renderPros(); renderJobs();
+    $('#sprep').click();
+  } catch (err) { $('#sumsg').textContent = 'Lecture impossible : ' + err.message; }
+  b.disabled = false;
+};
 $('#sjq').oninput = fillSrcJobs;
 $('#sjob').onchange = (e) => { srcJob = e.target.value || null; $('#sqbox').classList.add('hide'); $('#smsg').textContent = ''; renderPros(); };
 $('#sfst').onchange = renderPros; $('#sall').onchange = renderPros;
