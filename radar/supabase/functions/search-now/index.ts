@@ -204,13 +204,34 @@ Deno.serve(async (req) => {
     }
 
     // ---- Sourcing : profils LinkedIn publics via Google (X-ray), sans connexion à LinkedIn ----
+    // Google met ~50 s par page chez Apify : la recherche est lancée en arrière-plan (action sourcing),
+    // puis la page interroge l'avancement (action sourcing_poll). Les résultats partiels sont gardés.
     if (body.action === 'sourcing') {
       const queries = (Array.isArray(body.queries) ? body.queries : []).map((q: string) => String(q).trim()).filter(Boolean).slice(0, 5);
       if (!queries.length) return json({ error: 'Aucune requête' }, 400);
       const pages = Math.min(3, Math.max(1, Number(body.pages) || 1));
-      const rows = await runActor('apify~google-search-scraper', { queries: queries.join('\n'), maxPagesPerQuery: pages, countryCode: 'ch', languageCode: 'fr', saveHtmlToKeyValueStore: false, includeUnfilteredResults: false }, 110);
+      const r = await fetch('https://api.apify.com/v2/acts/apify~google-search-scraper/runs?timeout=600', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Deno.env.get('APIFY_TOKEN')}` },
+        body: JSON.stringify({ queries: queries.join('\n'), maxPagesPerQuery: pages, countryCode: 'ch', languageCode: 'fr', saveHtmlToKeyValueStore: false, includeUnfilteredResults: false }),
+      });
+      if (!r.ok) throw new Error(`Apify apify~google-search-scraper ${r.status}: ${(await r.text()).slice(0, 200)}`);
+      const run = (await r.json()).data;
+      return json({ runId: run.id, status: run.status });
+    }
+    if (body.action === 'sourcing_poll') {
+      const runId = String(body.runId ?? '');
+      if (!/^[A-Za-z0-9]{8,20}$/.test(runId)) return json({ error: 'Identifiant de recherche invalide' }, 400);
+      const h = { Authorization: `Bearer ${Deno.env.get('APIFY_TOKEN')}` };
+      const r = await fetch(`https://api.apify.com/v2/actor-runs/${runId}`, { headers: h });
+      if (!r.ok) throw new Error(`Apify run ${r.status}: ${(await r.text()).slice(0, 200)}`);
+      const run = (await r.json()).data;
+      const done = !['READY', 'RUNNING'].includes(run.status);
+      if (!done && !body.partial) return json({ status: run.status });
+      const d = await fetch(`https://api.apify.com/v2/datasets/${run.defaultDatasetId}/items?clean=true`, { headers: h });
+      const rows = d.ok ? await d.json() : [];
       const seen = new Set<string>(), people = [];
-      for (const r of rows) for (const o of (Array.isArray(r.organicResults) ? r.organicResults : [])) {
+      for (const row of (Array.isArray(rows) ? rows : [])) for (const o of (Array.isArray(row.organicResults) ? row.organicResults : [])) {
         const url = String(o.url ?? '').split('?')[0];
         const m = url.match(/linkedin\.com\/in\/([^/]+)/i);
         if (!m || seen.has(m[1].toLowerCase())) continue;
@@ -218,7 +239,8 @@ Deno.serve(async (req) => {
         const parts = String(o.title ?? '').replace(/\s*[|\-–]\s*LinkedIn.*$/i, '').split(/\s[-–|]\s/);
         people.push({ url: url.replace(/^https?:\/\/[a-z]{2,3}\./i, 'https://www.'), slug: m[1], name: (parts[0] || '').trim(), headline: parts.slice(1).join(' · ').trim(), snippet: String(o.description ?? '').slice(0, 400) });
       }
-      return json({ people });
+      if (done && run.status !== 'SUCCEEDED' && !people.length) return json({ error: `la recherche Google s'est arrêtée (${run.status}) sans résultat` }, 502);
+      return json({ status: run.status, done, people });
     }
 
     // ---- Recherche immédiate : Indeed + jobs.ch/jobup.ch en parallèle ----

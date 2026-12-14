@@ -146,7 +146,7 @@ function progress(host, secs, label) {
   host.innerHTML = `<span class="pw"><span class="prog"><i></i></span><span class="small muted">${esc(label || 'Recherche…')}</span></span>`;
   const bar = host.querySelector('i'), t0 = Date.now();
   const tick = setInterval(() => { const x = (Date.now() - t0) / 1000 / secs; bar.style.width = Math.min(95, 100 * (1 - Math.exp(-2.2 * x))) + '%'; }, 400);
-  return { set(p, l) { bar.style.width = p + '%'; if (l) host.querySelector('.muted').textContent = l; }, done() { clearInterval(tick); bar.style.width = '100%'; } };
+  return { set(p, l) { if (p != null) bar.style.width = p + '%'; if (l) host.querySelector('.muted').textContent = l; }, done() { clearInterval(tick); bar.style.width = '100%'; } };
 }
 function hrCell(k) {
   const c = co(k), a = adContacts(k)[0];
@@ -625,10 +625,24 @@ $('#sgo').onclick = async () => {
   const queries = $('#sqt').value.split('\n').map((x) => x.trim()).filter(Boolean);
   if (!queries.length) { $('#smsg').textContent = 'Ajoutez au moins une requête.'; return; }
   const b = $('#sgo'); b.disabled = true;
-  const pg = progress($('#sprog'), 35 + 15 * Number($('#spages').value), 'Recherche des profils…');
-  try {
-    const { data, error } = await sb.functions.invoke(FN_SEARCH, { body: { action: 'sourcing', queries, pages: Number($('#spages').value) } });
+  const nP = Number($('#spages').value);
+  const pg = progress($('#sprog'), 60 * nP + 20, 'Recherche Google des profils (environ 1 min par page)…');
+  const call = async (body) => {
+    const { data, error } = await sb.functions.invoke(FN_SEARCH, { body });
     if (error || data?.error) throw new Error(data?.error || (await error.context?.json?.().catch(() => null))?.error || error.message);
+    return data;
+  };
+  try {
+    const { runId } = await call({ action: 'sourcing', queries, pages: nP });
+    const t0 = Date.now(); let data;
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 6000));
+      const late = Date.now() - t0 > 9 * 60000; // au-delà de 9 min, on prend ce qui est déjà trouvé
+      data = await call({ action: 'sourcing_poll', runId, partial: late });
+      if (data.done || late) break;
+      const m = Math.round((Date.now() - t0) / 1000);
+      pg.set(null, `Recherche Google des profils… ${Math.floor(m / 60)} min ${String(m % 60).padStart(2, '0')} s`);
+    }
     const people = (data.people || []).map((p) => ({ ...p, id: 'p' + hash(p.slug.toLowerCase() + '|' + srcJob) }));
     if (!people.length) { pg.done(); $('#sprog').innerHTML = ''; $('#smsg').textContent = 'Aucun profil trouvé. Élargissez les requêtes (moins de mots-clés, zone plus large).'; b.disabled = false; return; }
     pg.set(80, `${people.length} profils trouvés, Claude les note…`);
