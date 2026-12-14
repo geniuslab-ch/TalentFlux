@@ -74,7 +74,7 @@ nav a[aria-current=page]{color:var(--ink);border-color:var(--acc)}
   </div>
 </header>
 <nav><div class="wrap">
-  <a href="#annonces">Annonces</a><a href="#entreprises">Entreprises</a><a href="#candidats">Candidats (CV)</a><a href="#recherches">Recherches et réglages</a>
+  <a href="#annonces">Annonces</a><a href="#entreprises">Entreprises</a><a href="#candidats">Candidats (CV)</a><a href="#sourcing">Sourcing LinkedIn</a><a href="#recherches">Recherches et réglages</a>
 </div></nav>
 
 <style>
@@ -136,6 +136,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}
 th{text-align:left;font-weight:600;font-size:13px;color:var(--mute);border-bottom:1px solid var(--line);padding:8px 6px}
 td{border-bottom:1px solid var(--line);padding:10px 6px;vertical-align:top}
 .pw{display:inline-flex;align-items:center;gap:8px;min-width:220px;flex:1}.prog{display:block;height:6px;flex:1;min-width:120px;background:var(--line);border-radius:3px;overflow:hidden}.prog i{display:block;height:100%;width:3%;background:var(--acc);transition:width .4s}
+.pro{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:6px 14px;padding:12px 0;border-bottom:1px solid var(--line)}.pro .pc{font:600 22px/1 Spectral,serif;color:var(--acc)}@media(max-width:700px){.pro{grid-template-columns:44px minmax(0,1fr)}.pro .acts{grid-column:2}}
 .tel{white-space:nowrap;font-variant-numeric:tabular-nums}.tel a{font-weight:600}
 .score{display:flex;align-items:center;gap:8px}.score i{display:block;height:8px;border-radius:4px;background:var(--acc)}
 details.coldl{margin-top:22px}details.coldl summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
@@ -185,6 +186,23 @@ details.coldl{margin-top:22px}details.coldl summary{cursor:pointer;font-weight:6
 textarea{width:100%;min-height:140px}
 .srcs li{margin-bottom:4px}
 </style>
+<section id="v-sourcing" class="hide">
+  <div class="live">
+    <h2>Sourcer des candidats LinkedIn pour un poste</h2>
+    <div class="bar"><input type="search" id="sjq" placeholder="Filtrer les annonces : poste, entreprise" aria-label="Filtrer les annonces" style="flex:1 1 200px"><select id="sjob" aria-label="Annonce" style="flex:2 1 320px"></select></div>
+    <div class="bar"><button class="pri" id="sprep">1. Préparer la recherche</button><span class="small muted">Claude écrit des requêtes Google ciblées sur les profils LinkedIn publics, à partir de l'annonce.</span></div>
+    <div id="sqbox" class="hide">
+      <label class="small muted" for="sqt">Requêtes Google, une par ligne (modifiables)</label>
+      <textarea id="sqt" style="min-height:110px;font-size:14px"></textarea>
+      <div class="bar" style="margin-top:8px"><label class="small" for="spages">Pages par requête</label><select id="spages"><option value="1">1 (≈ 10 profils)</option><option value="2" selected>2 (≈ 20 profils)</option><option value="3">3 (≈ 30 profils)</option></select><button class="pri" id="sgo">2. Chercher les profils</button><span id="sprog"></span></div>
+    </div>
+    <p class="small muted" id="smsg" style="margin:6px 0 0"></p>
+  </div>
+  <div class="bar"><select id="sfst" aria-label="Statut"><option value="">Tous les statuts</option><option value="nouveau">Nouveau</option><option value="contacte">Contacté·e</option><option value="interesse">Intéressé·e</option><option value="presente">Présenté·e au client</option><option value="pas_interesse">Pas intéressé·e</option></select><label class="small"><input type="checkbox" id="sall"> Tous les postes</label><span class="small muted" id="scount"></span></div>
+  <div id="plist"></div>
+  <p class="small muted" style="margin-top:18px">Profils publics trouvés via Google, sans connexion à LinkedIn. Seuls le nom, le titre, le lien et l'extrait sont enregistrés. Informez les personnes que vous contactez de l'origine de vos informations et retirez les profils non retenus.</p>
+</section>
+
 <section id="v-recherches" class="hide">
   <div class="grid2">
     <div>

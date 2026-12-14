@@ -203,6 +203,24 @@ Deno.serve(async (req) => {
       return json({ website, emails, phones, people, contactPage });
     }
 
+    // ---- Sourcing : profils LinkedIn publics via Google (X-ray), sans connexion à LinkedIn ----
+    if (body.action === 'sourcing') {
+      const queries = (Array.isArray(body.queries) ? body.queries : []).map((q: string) => String(q).trim()).filter(Boolean).slice(0, 5);
+      if (!queries.length) return json({ error: 'Aucune requête' }, 400);
+      const pages = Math.min(3, Math.max(1, Number(body.pages) || 1));
+      const rows = await runActor('apify~google-search-scraper', { queries: queries.join('\n'), maxPagesPerQuery: pages, countryCode: 'ch', languageCode: 'fr', saveHtmlToKeyValueStore: false, includeUnfilteredResults: false }, 110);
+      const seen = new Set<string>(), people = [];
+      for (const r of rows) for (const o of (Array.isArray(r.organicResults) ? r.organicResults : [])) {
+        const url = String(o.url ?? '').split('?')[0];
+        const m = url.match(/linkedin\.com\/in\/([^/]+)/i);
+        if (!m || seen.has(m[1].toLowerCase())) continue;
+        seen.add(m[1].toLowerCase());
+        const parts = String(o.title ?? '').replace(/\s*[|\-–]\s*LinkedIn.*$/i, '').split(/\s[-–|]\s/);
+        people.push({ url: url.replace(/^https?:\/\/[a-z]{2,3}\./i, 'https://www.'), slug: m[1], name: (parts[0] || '').trim(), headline: parts.slice(1).join(' · ').trim(), snippet: String(o.description ?? '').slice(0, 400) });
+      }
+      return json({ people });
+    }
+
     // ---- Recherche immédiate : Indeed + jobs.ch/jobup.ch en parallèle ----
     const { q, loc = 'Suisse romande' } = body;
     if (!q) return json({ error: 'Titre manquant' }, 400);

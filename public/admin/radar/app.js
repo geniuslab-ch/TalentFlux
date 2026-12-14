@@ -30,12 +30,12 @@ const DEF_AG = ['adecco', 'manpower', 'randstad', 'flexsis', 'proman', 'academic
 const ST = { '': 'Nouveau', contacte: 'Contacté', cold: 'Cold · pas intéressé', warm: 'Warm · ça dépend', hot: 'Hot · partenaire' };
 const SIG = 'Noura Schärer\nTalentFlux · recrutement et chasse de têtes en Suisse romande\n078 637 25 53 · talentflux.ch';
 
-const S = { jobs: new Map(), cos: new Map(), searches: new Map(), cvs: new Map(), settings: null, run: null };
+const S = { jobs: new Map(), cos: new Map(), searches: new Map(), cvs: new Map(), pros: new Map(), settings: null, run: null };
 const F = { q: '', src: '', can: '', vert: '', age: '', st: '', ag: true, limit: 120 };
 let cvSel = null;
 
 /* ---------- navigation ---------- */
-const VIEWS = ['annonces', 'entreprises', 'candidats', 'recherches'];
+const VIEWS = ['annonces', 'entreprises', 'candidats', 'sourcing', 'recherches'];
 function route() {
   const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'annonces';
   VIEWS.forEach((x) => $('#v-' + x).classList.toggle('hide', x !== v));
@@ -93,7 +93,7 @@ function jobRow(g) {
 <div class="meta"><button class="co" data-co="${esc(g.company_key)}">${esc(g.company)}</button><span>${esc(g.location || '')}</span><span>${g.posted_at ? 'publiée le ' + frD(g.posted_at) + (a != null ? ' · ' + a + ' j' : '') : ''}</span><span>${links}</span></div>
 <div style="margin-top:5px">${ctcLine(g.company_key, g)}</div>
 <div class="chips">${isNew(g) ? '<span class="chip new">Nouvelle</span>' : ''}${isOld(g) ? `<span class="chip old">Ouverte depuis ${Math.floor(a / 7)} sem.</span>` : ''}${st === 'cold' ? '<span class="chip relance">Cold à relancer : poste toujours ouvert</span>' : ''}${st && st !== 'cold' ? `<span class="chip st st-${st}">${esc(ST[st])}</span>` : ''}${verts(g.title).map((v) => `<span class="chip">${esc(v)}</span>`).join('')}${g.job_type && g.job_type !== 'N/A' ? `<span class="chip">${esc(g.job_type)}</span>` : ''}${isAg(g.company) ? '<span class="chip">Agence</span>' : ''}</div></div>
-<div class="acts">${stSel(g.company_key)}<button data-pitch="${esc(g.company_key)}">E-mail</button><button data-hide="${esc(g.id)}" aria-label="Masquer cette annonce">Masquer</button></div></article>`;
+<div class="acts">${stSel(g.company_key)}<button data-pitch="${esc(g.company_key)}">E-mail</button><button data-source="${esc(g.id)}" title="Chercher des candidats LinkedIn pour ce poste">Sourcer</button><button data-hide="${esc(g.id)}" aria-label="Masquer cette annonce">Masquer</button></div></article>`;
 }
 function renderJobs() {
   const list = filtered();
@@ -240,7 +240,7 @@ function kpis() {
   const r = S.run;
   $('#runline').textContent = r ? `Dernière mise à jour automatique : ${frD(r.ran_at.slice(0, 10))}${r.added != null ? ' · ' + r.added + ' nouvelles annonces' : ''}` : `${S.jobs.size} annonces enregistrées · mise à jour automatique chaque matin`;
 }
-function renderAll() { fillSelects(); renderJobs(); renderCos(); kpis(); renderSearches(); renderCvList(); }
+function renderAll() { fillSelects(); renderJobs(); renderCos(); kpis(); renderSearches(); renderCvList(); fillSrcJobs(); renderPros(); }
 
 /* ---------- écritures ---------- */
 function toast(m) { $('#lmsg').textContent = m; }
@@ -555,6 +555,95 @@ async function openTfcv(id, force) {
   }
 }
 
+/* ---------- Sourcing LinkedIn (X-ray Google via Apify) ---------- */
+const PST = { nouveau: 'Nouveau', contacte: 'Contacté·e', interesse: 'Intéressé·e', presente: 'Présenté·e au client', pas_interesse: 'Pas intéressé·e' };
+let srcJob = null;
+const jobBrief = (j) => ({ title: j.title, company: j.company, location: j.location, description: j.description || '' });
+function fillSrcJobs() {
+  const q = norm($('#sjq').value);
+  const list = groups().filter((g) => !g.hidden && !isAg(g.company) && (!q || norm(g.title + ' ' + g.company + ' ' + (g.location || '')).includes(q)))
+    .sort((a, b) => (b.first_seen || '').localeCompare(a.first_seen || '')).slice(0, 300);
+  if (srcJob && !list.some((g) => g.id === srcJob) && S.jobs.get(srcJob)) list.unshift(S.jobs.get(srcJob));
+  $('#sjob').innerHTML = '<option value="">Choisir une annonce…</option>' + list.map((g) => `<option value="${esc(g.id)}"${g.id === srcJob ? ' selected' : ''}>${esc(g.title)} — ${esc(g.company)}${g.location ? ' (' + esc(g.location) + ')' : ''}</option>`).join('');
+}
+function renderPros() {
+  const f = $('#sfst').value, all = $('#sall').checked;
+  const list = [...S.pros.values()].filter((p) => (all || !srcJob || p.job_id === srcJob) && (!f || p.status === f)).sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+  $('#scount').textContent = S.prosErr ? 'Table des profils absente : exécutez radar-sourcing.sql dans Supabase.' : `${list.length} profil${list.length > 1 ? 's' : ''}`;
+  $('#plist').innerHTML = list.map((p) => `<div class="pro"><div class="pc">${p.score ?? '–'}</div><div>
+<b>${okUrl(p.url) ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.name || 'Profil LinkedIn')}</a>` : esc(p.name)}</b>
+<div class="small">${esc(p.headline || '')}</div>
+${p.snippet ? `<div class="small muted" style="margin-top:2px">${esc(p.snippet)}</div>` : ''}
+${p.why ? `<div class="small" style="margin-top:4px">${esc(p.why)}</div>` : ''}
+${all || !srcJob ? `<div class="small muted">Pour : ${esc(p.job_title || '')} — ${esc(p.company || '')}</div>` : ''}
+</div><div class="acts"><select data-pst="${esc(p.id)}" aria-label="Statut du profil">${Object.entries(PST).map(([v, l]) => `<option value="${v}"${v === p.status ? ' selected' : ''}>${l}</option>`).join('')}</select><button data-papp="${esc(p.id)}">Message d'approche</button><button data-pdel="${esc(p.id)}" aria-label="Retirer ce profil">Retirer</button></div></div>`).join('') || `<p class="empty">${srcJob ? 'Aucun profil pour ce poste. Préparez puis lancez la recherche ci-dessus.' : 'Choisissez une annonce pour commencer.'}</p>`;
+}
+function openSourcing(jobId) { srcJob = jobId; $('#sjq').value = ''; $('#sqbox').classList.add('hide'); $('#smsg').textContent = ''; location.hash = '#sourcing'; fillSrcJobs(); renderPros(); }
+$('#sjq').oninput = fillSrcJobs;
+$('#sjob').onchange = (e) => { srcJob = e.target.value || null; $('#sqbox').classList.add('hide'); $('#smsg').textContent = ''; renderPros(); };
+$('#sfst').onchange = renderPros; $('#sall').onchange = renderPros;
+$('#sprep').onclick = async () => {
+  const j = S.jobs.get(srcJob); if (!j) { $('#smsg').textContent = 'Choisissez d\'abord une annonce.'; return; }
+  const b = $('#sprep'); b.disabled = true; $('#smsg').textContent = 'Claude prépare les requêtes…';
+  try {
+    const r = await ai({ action: 'xray', job: jobBrief(j) });
+    $('#sqt').value = (r.queries || []).join('\n'); $('#sqbox').classList.remove('hide');
+    $('#smsg').textContent = [(r.titles || []).length ? 'Intitulés visés : ' + r.titles.join(', ') : '', (r.skills || []).length ? 'Compétences : ' + r.skills.join(', ') : ''].filter(Boolean).join(' · ');
+  } catch (e) { $('#smsg').textContent = 'Préparation impossible : ' + e.message; }
+  b.disabled = false;
+};
+$('#sgo').onclick = async () => {
+  const j = S.jobs.get(srcJob); if (!j) return;
+  const queries = $('#sqt').value.split('\n').map((x) => x.trim()).filter(Boolean);
+  if (!queries.length) { $('#smsg').textContent = 'Ajoutez au moins une requête.'; return; }
+  const b = $('#sgo'); b.disabled = true;
+  const pg = progress($('#sprog'), 35 + 15 * Number($('#spages').value), 'Recherche des profils…');
+  try {
+    const { data, error } = await sb.functions.invoke(FN_SEARCH, { body: { action: 'sourcing', queries, pages: Number($('#spages').value) } });
+    if (error || data?.error) throw new Error(data?.error || (await error.context?.json?.().catch(() => null))?.error || error.message);
+    const people = (data.people || []).map((p) => ({ ...p, id: 'p' + hash(p.slug.toLowerCase() + '|' + srcJob) }));
+    if (!people.length) { pg.done(); $('#sprog').innerHTML = ''; $('#smsg').textContent = 'Aucun profil trouvé. Élargissez les requêtes (moins de mots-clés, zone plus large).'; b.disabled = false; return; }
+    pg.set(80, `${people.length} profils trouvés, Claude les note…`);
+    let ranks = [];
+    try { ranks = (await ai({ action: 'rank_people', job: jobBrief(j), people: people.map(({ id, name, headline, snippet }) => ({ id, name, headline, snippet })) })).ranks || []; } catch { /* profils gardés sans note */ }
+    const rk = new Map(ranks.map((r) => [r.id, r]));
+    const rows = people.map((p) => ({ id: p.id, job_id: srcJob, job_title: j.title, company: j.company, name: p.name || null, headline: p.headline || null, url: p.url, snippet: p.snippet || null, score: rk.has(p.id) ? Math.round(Number(rk.get(p.id).score)) : null, why: rk.get(p.id)?.why || null, updated_at: new Date().toISOString() }));
+    const { error: e2 } = await sb.from('radar_prospects').upsert(rows, { onConflict: 'id' });
+    if (e2) throw new Error(/radar_prospects/.test(e2.message) ? 'table des profils absente : exécutez radar-sourcing.sql dans Supabase' : e2.message);
+    for (const r of rows) S.pros.set(r.id, { status: 'nouveau', ...(S.pros.get(r.id) || {}), ...r });
+    S.prosErr = false; pg.done(); $('#sprog').innerHTML = '';
+    const good = rows.filter((r) => (r.score ?? 0) >= 70).length;
+    $('#smsg').textContent = `${rows.length} profils enregistrés, dont ${good} à 70 et plus.`;
+    renderPros();
+  } catch (e) { pg.done(); $('#sprog').innerHTML = ''; $('#smsg').textContent = 'Recherche impossible : ' + e.message; }
+  b.disabled = false;
+};
+// Message d'approche LinkedIn (FR/EN), sans nommer le client.
+function approach(id) {
+  const p = S.pros.get(id); if (!p) return;
+  const j = S.jobs.get(p.job_id) || { title: p.job_title, company: p.company, location: '' };
+  const first = String(p.name || '').split(/\s+/)[0] || '';
+  const lang0 = getLang();
+  openDr(`<button class="x" data-close>Fermer</button><h2 id="drT">Message pour ${esc(p.name || 'ce profil')}</h2>
+<div class="bar" style="margin:10px 0 4px"><label class="small" for="alang">Langue</label><select id="alang"><option value="fr"${lang0 === 'fr' ? ' selected' : ''}>Français</option><option value="en"${lang0 === 'en' ? ' selected' : ''}>English</option></select><button id="aregen">Régénérer</button></div>
+<p class="muted small" id="am"></p><textarea id="at" style="min-height:240px"></textarea>
+<div class="bar" style="margin-top:8px"><button id="ac" class="pri">Copier</button>${okUrl(p.url) ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">Ouvrir le profil LinkedIn</a>` : ''}<span class="small muted" id="alen"></span></div>`);
+  $('#ac').onclick = async () => { try { await navigator.clipboard.writeText($('#at').value); $('#ac').textContent = 'Copié'; } catch { $('#at').select(); } };
+  $('#at').oninput = () => { $('#alen').textContent = $('#at').value.length + ' caractères'; };
+  let run = 0;
+  const gen = async (lang) => {
+    const my = ++run; try { localStorage.setItem('tf_lang', lang); } catch {}
+    const en = lang === 'en'; $('#am').textContent = en ? 'Claude is writing…' : 'Claude rédige…'; $('#at').value = '';
+    const prompt = en
+      ? `Write a LinkedIn approach message in English (max 600 characters, professional and warm, no emoji) to ${first || 'this person'}, whose current headline is: "${p.headline || ''}". Present a confidential opportunity: ${j.title}${j.location ? ', ' + j.location : ''}. Do NOT name the hiring company (${j.company}); describe it only by sector and size. Refer briefly to their background, suggest a short call. Sign: Noura Schärer, TalentFlux (recruitment & executive search, French-speaking Switzerland). Reply with the message only.`
+      : `Écris un message d'approche LinkedIn en français (600 caractères maximum, vouvoiement, ton professionnel et chaleureux, aucun emoji) à ${first || 'cette personne'}, dont le titre actuel est : « ${p.headline || ''} ». Présente une opportunité confidentielle : ${j.title}${j.location ? ', ' + j.location : ''}. Ne nomme PAS l'entreprise qui recrute (${j.company}) ; décris-la seulement par son secteur et sa taille. Fais un lien bref avec son parcours et propose un court échange. Signature : Noura Schärer, TalentFlux (recrutement et chasse de têtes en Suisse romande). Réponds uniquement avec le message.`;
+    try { const r = await ai({ action: 'pitch', prompt }); if (my !== run) return; if (!r.text?.trim()) throw new Error('réponse vide'); $('#at').value = r.text; $('#alen').textContent = r.text.length + ' caractères'; $('#am').textContent = en ? 'Review before sending.' : 'Relisez avant envoi.'; }
+    catch (e) { if (my === run) $('#am').textContent = 'Rédaction impossible : ' + e.message; }
+  };
+  $('#alang').onchange = (e) => gen(e.target.value); $('#aregen').onclick = () => gen($('#alang').value);
+  gen(lang0);
+}
+
 /* ---------- événements ---------- */
 document.addEventListener('click', async (e) => {
   const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
@@ -587,12 +676,19 @@ document.addEventListener('click', async (e) => {
   else if (d.findphone) { t.disabled = true; t.textContent = 'recherche…'; try { if (!(await findPhone(d.findphone))) { t.textContent = 'Introuvable'; } } catch (err) { t.disabled = false; t.textContent = 'Réessayer'; $('#phM').textContent = 'Recherche impossible : ' + err.message; } }
   else if (d.tfcv) openTfcv(d.tfcv, false);
   else if (d.tfcvnew) openTfcv(d.tfcvnew, true);
+  else if (d.source) openSourcing(d.source);
+  else if (d.papp) approach(d.papp);
+  else if (d.pdel) { S.pros.delete(d.pdel); renderPros(); await sb.from('radar_prospects').delete().eq('id', d.pdel); }
   else if (d.tflang) openTfcvLang(d.cvid, d.tflang, false);
   else if (d.cvsearch) { t.disabled = true; await searchForCv(d.cvsearch); }
   else if (d.rematch) { const c = S.cvs.get(d.rematch); if (c) matchCv(c.text || '', c.file || c.name, c.id); }
   else if (d.delcv) { $('#cvmsg').textContent = ''; S.cvs.delete(d.delcv); cvSel = null; renderCvList(); await sb.from('radar_cvs').delete().eq('id', d.delcv); }
 });
-document.addEventListener('change', (e) => { const k = e.target.dataset?.st; if (k !== undefined) setStatus(k, e.target.value); });
+document.addEventListener('change', async (e) => {
+  const k = e.target.dataset?.st; if (k !== undefined) setStatus(k, e.target.value);
+  const pid = e.target.dataset?.pst;
+  if (pid) { const p = S.pros.get(pid); if (p) { p.status = e.target.value; renderPros(); await sb.from('radar_prospects').update({ status: p.status, updated_at: new Date().toISOString() }).eq('id', pid); } }
+});
 $('#ov').addEventListener('click', (e) => { if (e.target.id === 'ov') closeDr(); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDr(); });
 const bindF = (id, key, ev = 'input') => $(id).addEventListener(ev, (e) => { F[key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; F.limit = 120; renderJobs(); });
@@ -634,6 +730,7 @@ async function load() {
     S.settings = settings.data || null; S.run = runs.data?.[0] || null;
     const { data: m } = await sb.from('radar_members').select('email').maybeSingle();
     if (!m) $('#runline').textContent = 'Ce compte n\'a pas accès aux données. Seul le compte propriétaire peut les voir.';
+    try { S.pros = new Map((await all('radar_prospects')).map((p) => [p.id, p])); S.prosErr = false; } catch { S.prosErr = true; }
     renderAll(); if (!m) return;
   } catch (e) { $('#runline').textContent = 'Lecture impossible : ' + (e.message || e); }
 }

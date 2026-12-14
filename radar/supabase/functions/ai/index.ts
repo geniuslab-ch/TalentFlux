@@ -94,6 +94,30 @@ ${String(body.text ?? '').slice(0, 16000)}`, 16000);
 ${JSON.stringify(body.cv ?? {}).slice(0, 30000)}`, 16000);
       return json({ cv: parseJson(t) });
     }
+    if (body.action === 'xray') {
+      // Requêtes Google « X-ray » sur les profils LinkedIn publics, à partir d'une offre d'emploi.
+      const j = body.job ?? {};
+      const t = await claude(`Tu es sourceur·euse en recrutement en Suisse romande. À partir de cette offre, écris 3 requêtes Google pour trouver des profils LinkedIn publics de candidat·e·s qui occupent aujourd'hui un poste proche, de préférence dans la région du poste.
+Règles : chaque requête commence par site:ch.linkedin.com/in ; utilise des guillemets et OR pour les intitulés en français ET en anglais ; ajoute 1 à 3 compétences clés ; ajoute la zone (ex. (Lausanne OR Genève OR Vaud)) ; exclus le bruit avec -jobs -emploi -recrutement ; 32 mots maximum par requête ; de la plus précise à la plus large. N'ajoute jamais le nom de l'entreprise qui recrute.
+Réponds uniquement en JSON strict : {"queries":["…","…","…"],"titles":["intitulés visés"],"skills":["compétences clés"]}
+
+Offre : ${String(j.title ?? '').slice(0, 200)} — ${String(j.company ?? '')} — ${String(j.location ?? '')}
+${String(j.description ?? '').slice(0, 4000)}`, 6000);
+      return json(parseJson(t));
+    }
+    if (body.action === 'rank_people') {
+      // Note des profils trouvés (titre + extrait Google) par rapport au poste.
+      const j = body.job ?? {};
+      const list = (body.people ?? []).slice(0, 60).map((p: Record<string, string>) => `${p.id} | ${p.name} | ${p.headline} | ${String(p.snippet ?? '').slice(0, 220)}`).join('\n');
+      const t = await claude(`Poste : ${String(j.title ?? '')} — ${String(j.location ?? '')}
+${String(j.description ?? '').slice(0, 2500)}
+
+Profils LinkedIn publics trouvés (id | nom | titre | extrait) :
+${list}
+
+Note chaque profil de 0 à 100 selon sa pertinence pour ce poste : métier et niveau d'après le titre et l'extrait, secteur, localisation en Suisse romande ou proche. Ne devine rien qui n'est pas écrit. Réponds uniquement en JSON strict : [{"id":"…","score":0-100,"why":"une phrase en français"}].`, 8000);
+      return json({ ranks: parseJson(t) });
+    }
     if (body.action === 'pitch') {
       const t = await claude(String(body.prompt ?? '').slice(0, 8000), 8000);
       return json({ text: t.trim() });
