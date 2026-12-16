@@ -8,7 +8,7 @@ import {
   ArrowRight, CheckCircle, ChevronDown, Star,
   Phone, Mail, MapPin, Users, Shield, Clock,
   Terminal, FlaskConical, Cpu, Leaf, Signal, Landmark,
-  Scale, HardHat, GraduationCap, Building2 } from "lucide-react";
+  Scale, HardHat, GraduationCap, Building2, HeartHandshake } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 // ── Intersection observer ────────────────────────────────────
@@ -615,24 +615,24 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ══ IMMOBILIER ═════════════════════ */}
+      {/* ══ ASSOCIATIONS ═════════════════════ */}
       <section style={{ padding: isMobile ? "0 1.2rem 56px" : "0 2rem 90px" }}>
-        <div style={{ maxWidth: 1120, margin: "0 auto", padding: isMobile ? 22 : 40, borderRadius: 24, background: "linear-gradient(135deg,rgba(29,78,216,.16),rgba(124,58,237,.08))", border: "1px solid rgba(96,165,250,.28)", display: "flex", flexDirection: isMobile ? "column" : "row", alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between", gap: isMobile ? 20 : 36 }}>
+        <div style={{ maxWidth: 1120, margin: "0 auto", padding: isMobile ? 22 : 40, borderRadius: 24, background: "linear-gradient(135deg,rgba(4,120,87,.16),rgba(13,148,136,.08))", border: "1px solid rgba(52,211,153,.28)", display: "flex", flexDirection: isMobile ? "column" : "row", alignItems: isMobile ? "stretch" : "center", justifyContent: "space-between", gap: isMobile ? 20 : 36 }}>
           <div style={{ minWidth: 0 }}>
-            <div style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "#60A5FA", fontSize: ".72rem", fontWeight: 700, letterSpacing: ".16em", textTransform: "uppercase", marginBottom: 12 }}>
-              <Building2 size={16} /> {lang === "en" ? "Real estate" : "Immobilier"}
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "#34D399", fontSize: ".72rem", fontWeight: 700, letterSpacing: ".16em", textTransform: "uppercase", marginBottom: 12 }}>
+              <HeartHandshake size={16} /> {lang === "en" ? "Associations & non-profits" : "Associations"}
             </div>
             <h2 style={{ fontFamily: "'Sora',sans-serif", fontSize: "clamp(1.4rem,3.6vw,2.1rem)", fontWeight: 800, color: "#F1F5F9", lineHeight: 1.2, marginBottom: 10 }}>
-              {lang === "en" ? "Real-estate talent, found for you." : "Les talents de l'immobilier, trouvés pour vous."}
+              {lang === "en" ? "A reduced flat fee for associations." : "Un tarif réduit pour les associations."}
             </h2>
             <p style={{ color: "#94A3B8", fontSize: ".95rem", lineHeight: 1.75, maxWidth: 560 }}>
               {lang === "en"
-                ? "Property managers, lease and condominium administrators, accountants and brokers for agencies and owners. Fees only on hire."
-                : "Gérants d'immeubles, gestionnaires de bail et de PPE, comptables et courtiers pour régies et propriétaires. Honoraires uniquement en cas d'engagement."}
+                ? "Associations, foundations and NGOs hire at a flat CHF 3,000 per hire, lower than our standard rates. Fees only on hire, 3-month guarantee."
+                : "Associations, fondations et ONG recrutent pour un forfait de CHF 3'000 par engagement, inférieur à nos tarifs habituels. Honoraires uniquement en cas d'engagement, garantie de 3 mois."}
             </p>
           </div>
-          <Link href={lang === "en" ? "/en/real-estate" : "/immobilier"} style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 9, padding: "14px 26px", minHeight: 48, borderRadius: 14, background: "linear-gradient(135deg,#1D4ED8,#3B82F6,#60A5FA)", color: "#04101F", fontWeight: 700, fontSize: ".95rem", textDecoration: "none", boxShadow: "0 0 28px rgba(59,130,246,.3)" }}>
-            {lang === "en" ? "Discover real-estate recruitment" : "Découvrir les métiers de l'immobilier"} <ArrowRight size={16} />
+          <Link href={lang === "en" ? "/en/nonprofits" : "/associations"} style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 9, padding: "14px 26px", minHeight: 48, borderRadius: 14, background: "linear-gradient(135deg,#047857,#10B981,#34D399)", color: "#03150F", fontWeight: 700, fontSize: ".95rem", textDecoration: "none", boxShadow: "0 0 28px rgba(16,185,129,.3)" }}>
+            {lang === "en" ? "See the non-profit offer" : "Découvrir l'offre associations"} <ArrowRight size={16} />
           </Link>
         </div>
       </section>
@@ -812,7 +812,7 @@ export default function Home() {
           </div>
           <p style={{ color: "#1E3A5F", fontSize: ".72rem" }}>© {new Date().getFullYear()} TalentFlux. {lang === "en" ? "All rights reserved." : "Tous droits réservés."}</p>
           <div style={{ display: "flex", gap: isMobile ? "4px 16px" : 18, flexWrap: "wrap" }}>
-            {(lang === "en" ? [["IT", "/en/it"], ["Finance", "/en/finance"], ["Engineering", "/en/ingenierie"], ["Telecom", "/en/telecom"], ["Pharma", "/en/pharma"], ["Law", "/en/juridique"], ["Construction", "/en/btp"], ["Landscaping", "/en/paysagisme"], ["Real estate", "/en/real-estate"], ["Graduates", "/en/graduates"]] : [["IT", "/it"], ["Finance", "/finance"], ["Ingénierie", "/ingenierie"], ["Télécom", "/telecom"], ["Pharma", "/pharma"], ["Droit", "/juridique"], ["BTP", "/btp"], ["Paysagisme", "/paysagisme"], ["Immobilier", "/immobilier"], ["Étudiants", "/etudiants"]]).map(([label, to]) => (
+            {(lang === "en" ? [["IT", "/en/it"], ["Finance", "/en/finance"], ["Engineering", "/en/ingenierie"], ["Telecom", "/en/telecom"], ["Pharma", "/en/pharma"], ["Law", "/en/juridique"], ["Construction", "/en/btp"], ["Landscaping", "/en/paysagisme"], ["Real estate", "/en/real-estate"], ["Graduates", "/en/graduates"], ["Non-profits", "/en/nonprofits"]] : [["IT", "/it"], ["Finance", "/finance"], ["Ingénierie", "/ingenierie"], ["Télécom", "/telecom"], ["Pharma", "/pharma"], ["Droit", "/juridique"], ["BTP", "/btp"], ["Paysagisme", "/paysagisme"], ["Immobilier", "/immobilier"], ["Étudiants", "/etudiants"], ["Associations", "/associations"]]).map(([label, to]) => (
               <Link key={to} href={to} style={{ color: "#64748B", fontSize: ".74rem", textDecoration: "none", padding: isMobile ? "8px 0" : 0, transition: "color .2s" }} onMouseEnter={e => e.target.style.color = "#94A3B8"} onMouseLeave={e => e.target.style.color = "#64748B"}>{label}</Link>
             ))}
             <span style={{ color: "#1E3A5F" }}>·</span>
