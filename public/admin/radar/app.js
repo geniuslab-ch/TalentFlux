@@ -26,6 +26,9 @@ const hash = (s) => { let h = 5381; for (const c of String(s)) h = ((h * 33) ^ c
 
 const VERT = [['IT', /develop|developp|logiciel|software|devops|\bdata\b|cloud|informati|cyber|java|python|full.?stack|\bai\b|\bia\b|dynamics|php|symfony|c\+\+/], ['Ingénierie', /ingenieur|engineer|methodes|\bcvc\b|electri|mecani|automati/], ['Finance', /comptab|financ|fiduci|controll|audit|tresor|accountant|fiscal|structured product/], ['Paysagisme', /paysag|jardin|horticul|arbor/], ['Juridique', /jurid|juriste|avocat|legal|notai|compliance/], ['BTP', /chantier|construction|batiment|macon|charpent|sanitaire|chauffage|facade|genie civil|conducteur de travaux|site manager/], ['Immobilier', /immobil|gerance|gerant|regie|courtier|property/], ['Commercial', /commercial|vente|sales|business develop|representant/], ['Pharma & Life Sciences', /pharma|regulator|reglementaire|\bgmp\b|13485|medical device|dispositif|life science|biotech|clinical|clinique|pharmacovigil|\bqa\b|assurance qualite|quality assurance/], ['Télécom', /telecom|reseau|network|\brf\b|\bran\b|fibre|voip|5g|4g/], ['Jeunes diplômés', /stagiaire|\bstage\b|junior|apprenti|graduate|trainee|jeune diplome/]];
 const verts = (t) => { const n = norm(t); return VERT.filter((v) => v[1].test(n)).map((v) => v[0]); };
+// Le Radar couvre uniquement ces 5 cantons romands.
+const ROMAND = ['VD', 'GE', 'FR', 'NE', 'VS'];
+const inZone = (j) => { const c = canton(j); return !c || ROMAND.includes(c); };
 const canton = (j) => j.canton || (String(j.location || '').match(/,\s*([A-Z]{2})\s*$/) || [])[1] || '';
 const DEF_AG = ['adecco', 'manpower', 'randstad', 'flexsis', 'proman', 'academic work', 'kelly services', 'interiman', 'hays', 'michael page', 'page personnel', 'robert walters', 'robert half', 'spring professional', 'das team', 'selected', 'carbon60', 'gi group', 'synergie', 'experis', 'careerplus', 'valjob', 'people search', 'proemploi', 'ok job', 'unique', 'persona service'];
 const ST = { '': 'Nouveau', contacte: 'Contacté', cold: 'Cold · pas intéressé', warm: 'Warm · ça dépend', hot: 'Hot · partenaire' };
@@ -51,6 +54,7 @@ const co = (k) => S.cos.get(k) || {};
 function groups() {
   const m = new Map();
   for (const j of S.jobs.values()) {
+    if (!inZone(j)) continue;
     const k = norm(j.title).replace(/[^a-z0-9]+/g, ' ').trim() + '|' + j.company_key;
     let g = m.get(k);
     if (!g) { g = { ...j, srcs: new Set(), urls: [] }; m.set(k, g); }
@@ -103,8 +107,8 @@ function renderJobs() {
   $('#moreB').classList.toggle('hide', list.length <= F.limit);
 }
 function fillSelects() {
-  const cans = [...new Set(groups().map(canton).filter(Boolean))].sort(), cur = $('#fcan').value;
-  $('#fcan').innerHTML = '<option value="">Tous cantons</option>' + cans.map((c) => `<option${c === cur ? ' selected' : ''}>${c}</option>`).join('');
+  const cans = ROMAND, cur = $('#fcan').value;
+  $('#fcan').innerHTML = '<option value="">VD · GE · FR · NE · VS</option>' + cans.map((c) => `<option${c === cur ? ' selected' : ''}>${c}</option>`).join('');
   const cv = $('#fvert').value;
   $('#fvert').innerHTML = '<option value="">Toutes verticales</option>' + VERT.map((v) => `<option${v[0] === cv ? ' selected' : ''}>${v[0]}</option>`).join('');
 }

@@ -98,7 +98,7 @@ ${JSON.stringify(body.cv ?? {}).slice(0, 30000)}`, 16000);
       // Requêtes Google « X-ray » sur les profils LinkedIn publics, à partir d'une offre d'emploi.
       const j = body.job ?? {};
       const t = await claude(`Tu es sourceur·euse en recrutement en Suisse romande. À partir de cette offre, écris 3 requêtes Google pour trouver des profils LinkedIn publics de candidat·e·s qui occupent aujourd'hui un poste proche, de préférence dans la région du poste.
-Règles : chaque requête commence par site:ch.linkedin.com/in ; utilise des guillemets et OR pour les intitulés en français ET en anglais ; ajoute 1 à 3 compétences clés ; ajoute la zone (ex. (Lausanne OR Genève OR Vaud)) ; exclus le bruit avec -jobs -emploi -recrutement ; 32 mots maximum par requête ; de la plus précise à la plus large. N'ajoute jamais le nom de l'entreprise qui recrute.
+Règles : chaque requête commence par site:ch.linkedin.com/in ; utilise des guillemets et OR pour les intitulés en français ET en anglais ; ajoute 1 à 3 compétences clés ; ajoute la zone, toujours limitée aux cantons de Vaud, Genève, Fribourg, Neuchâtel et Valais (ex. (Lausanne OR Genève OR Vaud), ou pour toute la région (Vaud OR Genève OR Fribourg OR Neuchâtel OR Valais)) ; jamais Berne, Jura, Zurich ni d'autres cantons ; exclus le bruit avec -jobs -emploi -recrutement ; 32 mots maximum par requête ; de la plus précise à la plus large. N'ajoute jamais le nom de l'entreprise qui recrute.
 Réponds uniquement en JSON strict : {"queries":["…","…","…"],"titles":["intitulés visés"],"skills":["compétences clés"]}
 
 Offre : ${String(j.title ?? '').slice(0, 200)} — ${String(j.company ?? '')} — ${String(j.location ?? '')}
@@ -115,7 +115,7 @@ ${String(j.description ?? '').slice(0, 2500)}
 Profils LinkedIn publics trouvés (id | nom | titre | extrait) :
 ${list}
 
-Note chaque profil de 0 à 100 selon sa pertinence pour ce poste : métier et niveau d'après le titre et l'extrait, secteur, localisation en Suisse romande ou proche. Ne devine rien qui n'est pas écrit. Réponds uniquement en JSON strict : [{"id":"…","score":0-100,"why":"une phrase en français"}].`, 8000);
+Note chaque profil de 0 à 100 selon sa pertinence pour ce poste : métier et niveau d'après le titre et l'extrait, secteur, localisation : le profil doit être basé dans les cantons de Vaud, Genève, Fribourg, Neuchâtel ou Valais ; un profil situé ailleurs (Berne, Jura, Zurich, France voisine, etc.) ne dépasse pas 40. Ne devine rien qui n'est pas écrit. Réponds uniquement en JSON strict : [{"id":"…","score":0-100,"why":"une phrase en français"}].`, 8000);
       return json({ ranks: parseJson(t) });
     }
     if (body.action === 'pitch') {

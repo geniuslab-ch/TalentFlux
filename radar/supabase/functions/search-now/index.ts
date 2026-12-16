@@ -27,16 +27,16 @@ const SOURCES = {
     actor: 'topapi~jobs-ch-scraper',
     input: (q, loc) => ({
       searchQueries: [q],
-      ...(isBroad(loc) ? { cantons: ['VD', 'GE', 'FR', 'VS', 'NE', 'JU'] } : { locations: [loc] }),
+      ...(isBroad(loc) ? { cantons: ['VD', 'GE', 'FR', 'VS', 'NE'] } : { locations: [loc] }),
       sites: ['jobup.ch', 'jobs.ch'], companyFilter: 'exclude-hr', includeDetails: true, extractContacts: true,
       descriptionFormat: 'text', descriptionMaxLength: 1500, language: 'fr', sortBy: 'date', maxItems: isBroad(loc) ? 60 : 30,
     }),
   },
 };
 
-const ROMAND = new Set(['VD', 'GE', 'FR', 'VS', 'NE', 'JU', 'BE']);
-// Pour une recherche « Suisse romande », écarte les annonces situées dans un canton non romand connu.
-const keepJob = (job, loc) => !isBroad(loc) || !job.canton || ROMAND.has(job.canton);
+// Le Radar couvre uniquement ces 5 cantons romands : toute annonce située ailleurs est écartée.
+const ROMAND = new Set(['VD', 'GE', 'FR', 'VS', 'NE']);
+const keepJob = (job, _loc) => !job.canton || ROMAND.has(job.canton);
 
 const get = (o, path) => path.split('.').reduce((v, k) => (v == null ? v : v[k]), o);
 const pick = (o, keys) => {
@@ -85,7 +85,7 @@ const CITIES = {
   sion: 'VS', sitten: 'VS', martigny: 'VS', monthey: 'VS', sierre: 'VS', brig: 'VS', visp: 'VS',
   neuchatel: 'NE', 'la chaux-de-fonds': 'NE', 'le locle': 'NE', boudry: 'NE', marin: 'NE',
   bienne: 'BE', biel: 'BE', berne: 'BE', bern: 'BE', 'saint-imier': 'BE', moutier: 'BE',
-  delemont: 'JU', porrentruy: 'JU', zurich: 'ZH', basel: 'BS', bale: 'BS',
+  delemont: 'JU', porrentruy: 'JU', thun: 'BE', thoune: 'BE', zurich: 'ZH', zürich: 'ZH', winterthur: 'ZH', lucerne: 'LU', luzern: 'LU', zug: 'ZG', zoug: 'ZG', lugano: 'TI', 'st. gallen': 'SG', aarau: 'AG', solothurn: 'SO', soleure: 'SO', basel: 'BS', bale: 'BS',
 };
 function canton(loc) {
   const s = String(loc || '');
