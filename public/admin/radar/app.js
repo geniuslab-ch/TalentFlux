@@ -33,13 +33,25 @@ const canton = (j) => j.canton || (String(j.location || '').match(/,\s*([A-Z]{2}
 const DEF_AG = ['adecco', 'manpower', 'randstad', 'flexsis', 'proman', 'academic work', 'kelly services', 'interiman', 'hays', 'michael page', 'page personnel', 'robert walters', 'robert half', 'spring professional', 'das team', 'selected', 'carbon60', 'gi group', 'synergie', 'experis', 'careerplus', 'valjob', 'people search', 'proemploi', 'ok job', 'unique', 'persona service'];
 const ST = { '': 'Nouveau', contacte: 'Contacté', cold: 'Cold · pas intéressé', warm: 'Warm · ça dépend', hot: 'Hot · partenaire' };
 const SIG = 'Noura Schärer\nTalentFlux · recrutement et chasse de têtes en Suisse romande\n078 637 25 53 · talentflux.ch';
+// Suivi des candidats (voir plus bas).
+const VERT_NAMES = ['IT', 'Ingénierie', 'Finance', 'Paysagisme', 'Juridique', 'BTP', 'Immobilier', 'Commercial', 'Pharma & Life Sciences', 'Télécom', 'Industrie', 'Jeunes diplômés', 'Autre'];
+const CST = { actif: 'Actif', soumis: 'Soumis', entretien: 'En entretien', place: 'Placé', pause: 'En pause', archive: 'Archivé' };
+const SUBST = { envoye: 'CV envoyé', entretien: 'Entretien', offre: 'Offre', place: 'Placé', refuse: 'Refusé', sans: 'Sans réponse' };
+const trk = (c) => c?.profile?.track || {};
+const subOf = (c) => trk(c).subs || [];
+const realName = (c) => trk(c).real_name || c?.name || 'Sans nom';
+const vertOf = (c) => trk(c).vertical || c?.profile?.vertical || verts(c?.profile?.title || '')[0] || '';
+const titleOf = (c) => trk(c).title || c?.profile?.title || '';
+const refCode = (n) => { let s = ''; n++; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
+const usedRefs = () => new Set([...S.cvs.values()].map((c) => trk(c).ref).filter(Boolean));
+const lastAct = (c) => { const d = subOf(c).map((x) => x.date || '').sort().pop(); return d || (trk(c).updated || c.created_at || '').slice(0, 10); };
 
 const S = { jobs: new Map(), cos: new Map(), searches: new Map(), cvs: new Map(), pros: new Map(), settings: null, run: null };
 const F = { q: '', src: '', can: '', vert: '', age: '', st: '', ag: true, limit: 120 };
 let cvSel = null;
 
 /* ---------- navigation ---------- */
-const VIEWS = ['annonces', 'entreprises', 'candidats', 'sourcing', 'recherches'];
+const VIEWS = ['annonces', 'entreprises', 'candidats', 'suivi', 'sourcing', 'recherches'];
 function route() {
   const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'annonces';
   VIEWS.forEach((x) => $('#v-' + x).classList.toggle('hide', x !== v));
@@ -245,7 +257,7 @@ function kpis() {
   const r = S.run;
   $('#runline').textContent = r ? `Dernière mise à jour automatique : ${frD(r.ran_at.slice(0, 10))}${r.added != null ? ' · ' + r.added + ' nouvelles annonces' : ''}` : `${S.jobs.size} annonces enregistrées · mise à jour automatique chaque matin`;
 }
-function renderAll() { fillSelects(); renderJobs(); renderCos(); kpis(); renderSearches(); renderCvList(); fillSrcJobs(); renderPros(); }
+function renderAll() { fillSelects(); renderJobs(); renderCos(); kpis(); renderSearches(); renderCvList(); renderSuivi(); fillSrcJobs(); renderPros(); }
 
 /* ---------- écritures ---------- */
 function toast(m) { $('#lmsg').textContent = m; }
@@ -448,6 +460,11 @@ async function matchCv(text, name, id) {
   if (!prof || aiErr) matches = cands.slice(0, 15).map((x) => ({ id: x.g.id, score: Math.round(x.s * 100), why: 'Rapprochement par mots-clés (approximatif).' }));
   const searches = (prof?.searches?.length ? prof.searches : prof?.title ? [prof.title] : []).slice(0, 6);
   const doc = { name: prof?.name || name.replace(/\.[^.]+$/, ''), file: name, profile: prof ? { ...prof, searches } : (aiErr ? { error: aiErr } : null), matches, text: text.slice(0, 6000), matched_at: new Date().toISOString() };
+  // Garde le CV TalentFlux, ses traductions et le suivi lors d'un nouveau matching.
+  const prev = id ? (S.cvs.get(id)?.profile || {}) : {};
+  const keep = Object.fromEntries(Object.entries(prev).filter(([k]) => /^tfcv|^tfaccent$|^track$/.test(k)));
+  doc.profile = { ...(doc.profile || {}), ...keep };
+  if (!doc.profile.track) doc.profile.track = newTrack(prof, text, name);
   const q = id ? sb.from('radar_cvs').update(doc).eq('id', id).select().single() : sb.from('radar_cvs').insert(doc).select().single();
   const { data, error } = await q;
   if (error) { msg.textContent = 'Enregistrement impossible : ' + error.message; return; }
@@ -486,12 +503,12 @@ function renderCv() {
   const c = S.cvs.get(cvSel);
   if (!c) { $('#cvdetail').innerHTML = '<p class="muted">Choisissez un candidat ou déposez un CV.</p>'; return; }
   const p = c.profile || {}, ms = (c.matches || []).map((m) => ({ ...m, j: S.jobs.get(m.id) })).filter((m) => m.j);
-  $('#cvdetail').innerHTML = `<div class="prof"><h3>${esc(c.name)}</h3><p style="margin:4px 0">${esc(p.title || '')}${p.seniority ? ' · ' + esc(p.seniority) : ''}${p.years ? ' · ' + esc(p.years) + ' ans' : ''}${p.location ? ' · ' + esc(p.location) : ''}</p>${p.summary ? `<p class="small" style="margin:6px 0">${esc(p.summary)}</p>` : ''}<div class="chips">${(p.skills || []).map((s) => `<span class="chip">${esc(s)}</span>`).join('')}${(p.languages || []).map((s) => `<span class="chip">${esc(s)}</span>`).join('')}</div>
+  $('#cvdetail').innerHTML = `<div class="prof"><h3><span class="cref">${esc(refOf(c))}</span> ${esc(realName(c))} <button data-cand="${esc(c.id)}" data-openCand="1" style="font-size:13px">Fiche de suivi</button></h3><p style="margin:4px 0">${esc(p.title || '')}${p.seniority ? ' · ' + esc(p.seniority) : ''}${p.years ? ' · ' + esc(p.years) + ' ans' : ''}${p.location ? ' · ' + esc(p.location) : ''}</p>${p.summary ? `<p class="small" style="margin:6px 0">${esc(p.summary)}</p>` : ''}<div class="chips">${(p.skills || []).map((s) => `<span class="chip">${esc(s)}</span>`).join('')}${(p.languages || []).map((s) => `<span class="chip">${esc(s)}</span>`).join('')}</div>
 <div class="bar" style="margin:10px 0 0"><button class="pri" data-tfcv="${esc(c.id)}">${p.tfcv ? 'Ouvrir le CV TalentFlux' : 'Créer le CV TalentFlux'}</button>${p.tfcv ? `<button data-tfcvnew="${esc(c.id)}">Régénérer</button>` : ''}${p.tfcv ? cvLangs(c).map((l) => `<button data-tflang="${l}" data-cvid="${esc(c.id)}">${p['tfcv_' + l] ? 'CV en ' : 'Traduire en '}${LANG_NAMES[l]}</button>`).join('') : ''}<select id="tfacc" aria-label="Couleur du CV">${Object.keys(ACCENTS).map((k) => `<option${k === (p.tfaccent || 'bleu') ? ' selected' : ''}>${k}</option>`).join('')}</select><button data-rematch="${esc(c.id)}">Relancer le matching</button><button data-delcv="${esc(c.id)}">Supprimer ce CV</button><span class="small muted">Matching du ${frD((c.matched_at || '').slice(0, 10))}</span></div></div>
 ${p.error ? `<p class="small" style="color:var(--hot)">Claude n'a pas pu lire ce CV (${esc(p.error)}). Vérifiez que la fonction « ai » est déployée dans Supabase, puis relancez le matching.</p>` : ''}
 ${(p.searches || []).length ? `<div class="prof"><b>Recherches suggérées pour ce profil</b><div class="chips">${p.searches.map((q) => `<span class="chip">${esc(q)}</span>`).join('')}</div><div class="bar" style="margin:10px 0 0"><button class="pri" data-cvsearch="${esc(c.id)}">Chercher ces postes maintenant</button><span class="small muted">Ajoutées aussi à la mise à jour quotidienne.</span></div></div>` : ''}
 ${(() => { const keys = [...new Set(ms.filter((m) => Number(m.score) >= 70).map((m) => m.j.company_key))]; const todo = keys.filter((k) => !hasHr(k) && !hrNone(k) && !hrNoSite(k)); return keys.length ? `<div class="bar" id="bulkhr" style="margin:0 0 10px"><button data-bulkhr="${esc(c.id)}"${todo.length ? '' : ' disabled'}>${todo.length ? `Chercher les contacts RH des annonces ≥ 70 % (${todo.length} entreprise${todo.length > 1 ? 's' : ''})` : 'Contacts RH déjà recherchés pour les annonces ≥ 70 %'}</button></div>` : ''; })()}
-<h3 style="font-size:20px">Annonces correspondantes</h3>${ms.map((m) => `<div class="m"><div class="pc">${esc(m.score)}</div><div><b>${okUrl(m.j.url) ? `<a href="${esc(m.j.url)}" target="_blank" rel="noopener">${esc(m.j.title)}</a>` : esc(m.j.title)}</b><div class="meta"><button class="co" data-co="${esc(m.j.company_key)}">${esc(m.j.company)}</button><span>${esc(m.j.location || '')}</span><span>${frD(m.j.posted_at)}</span>${co(m.j.company_key).status ? `<span class="st st-${co(m.j.company_key).status}">${esc(ST[co(m.j.company_key).status])}</span>` : ''}</div><p class="small" style="margin:4px 0">${esc(m.why)}</p><div class="bar" style="margin:6px 0 0">${ctcLine(m.j.company_key, m.j)}</div><button data-pitchc="${esc(m.j.company_key)}">E-mail : présenter ce candidat</button></div></div>`).join('') || '<p class="muted">Aucune annonce pertinente pour l\'instant.</p>'}`;
+<h3 style="font-size:20px">Annonces correspondantes</h3>${ms.map((m) => `<div class="m"><div class="pc">${esc(m.score)}</div><div><b>${okUrl(m.j.url) ? `<a href="${esc(m.j.url)}" target="_blank" rel="noopener">${esc(m.j.title)}</a>` : esc(m.j.title)}</b><div class="meta"><button class="co" data-co="${esc(m.j.company_key)}">${esc(m.j.company)}</button><span>${esc(m.j.location || '')}</span><span>${frD(m.j.posted_at)}</span>${co(m.j.company_key).status ? `<span class="st st-${co(m.j.company_key).status}">${esc(ST[co(m.j.company_key).status])}</span>` : ''}</div><p class="small" style="margin:4px 0">${esc(m.why)}</p><div class="bar" style="margin:6px 0 0">${ctcLine(m.j.company_key, m.j)}</div><button data-pitchc="${esc(m.j.company_key)}">E-mail : présenter ce candidat</button>${subOf(c).some((x) => x.job_id === m.j.id) ? ' <span class="cst cst-envoye">Déjà soumis</span>' : ` <button data-markSub="${esc(m.j.id)}" data-cand="${esc(c.id)}">Marquer comme soumis</button>`}</div></div>`).join('') || '<p class="muted">Aucune annonce pertinente pour l\'instant.</p>'}`;
 }
 
 /* ---------- CV au format TalentFlux ---------- */
@@ -535,7 +552,8 @@ async function openTfcvLang(id, lang, force) {
 }
 
 // Lettre du candidat : ordre d'import (le premier CV = A).
-const cvLetter = (id) => { const i = [...S.cvs.values()].sort((a, b) => (a.created_at || '').localeCompare(b.created_at || '')).findIndex((c) => c.id === id); return String.fromCharCode(65 + Math.max(0, i) % 26); };
+// Lettre du candidat : code fixe enregistré dans sa fiche de suivi (A, B, C…, puis AA, AB…).
+const cvLetter = (id) => refOf(S.cvs.get(id));
 async function openTfcv(id, force) {
   const c = S.cvs.get(id); if (!c) return;
   const accent = $('#tfacc')?.value || c.profile?.tfaccent || 'bleu';
@@ -700,7 +718,10 @@ document.addEventListener('click', async (e) => {
   else if (d.setst !== undefined) { const k = $('#dr').dataset.k; await setStatus(k, d.setst); openCo(k); }
   else if (d.hide) { const j = S.jobs.get(d.hide); if (j) { j.hidden = true; renderAll(); await sb.from('radar_jobs').update({ hidden: true }).eq('id', d.hide); } }
   else if (d.dels) { S.searches.delete(d.dels); renderSearches(); await sb.from('radar_searches').delete().eq('id', d.dels); }
-  else if (d.cv) { cvSel = d.cv; renderCvList(); }
+  else if (d.cv) { cvSel = d.cv; renderCvList(); if (d.gocv) { closeDr(); location.hash = '#candidats'; } }
+  else if (d.opencand !== undefined) openCand(d.cand);
+  else if (d.marksub) await addSub(d.cand, { job_id: d.marksub }, true);
+  else if (d.delsub) { const c = S.cvs.get(d.cand); await saveTrack(d.cand, { subs: subOf(c).filter((x) => x.id !== d.delsub) }); openCand(d.cand); }
   else if (d.hrcontact) {
     const k = d.hrcontact, host = d.quick ? (t.closest('[data-hrbox]') || t.parentElement) : $('#hrm');
     t.disabled = true; const pg = progress(host, 100, 'Recherche du contact RH… (1 à 2 min)');
@@ -732,6 +753,8 @@ document.addEventListener('click', async (e) => {
 });
 document.addEventListener('change', async (e) => {
   const k = e.target.dataset?.st; if (k !== undefined) setStatus(k, e.target.value);
+  const sid = e.target.dataset?.substat;
+  if (sid) { const id = e.target.dataset.cand, c = S.cvs.get(id); const v = e.target.value; await saveTrack(id, { subs: subOf(c).map((x) => (x.id === sid ? { ...x, status: v } : x)), ...(v === 'place' ? { status: 'place' } : ['entretien', 'offre'].includes(v) && ['actif', 'soumis'].includes(trk(c).status || 'actif') ? { status: 'entretien' } : {}) }); openCand(id); }
   const pid = e.target.dataset?.pst;
   if (pid) { const p = S.pros.get(pid); if (p) { p.status = e.target.value; renderPros(); await sb.from('radar_prospects').update({ status: p.status, updated_at: new Date().toISOString() }).eq('id', pid); } }
 });
@@ -778,6 +801,7 @@ async function load() {
     if (!m) $('#runline').textContent = 'Ce compte n\'a pas accès aux données. Seul le compte propriétaire peut les voir.';
     try { S.pros = new Map((await all('radar_prospects')).map((p) => [p.id, p])); S.prosErr = false; } catch { S.prosErr = true; }
     renderAll(); if (!m) return;
+    fixRefs();
   } catch (e) { $('#runline').textContent = 'Lecture impossible : ' + (e.message || e); }
 }
 $('#loginF').onsubmit = async (e) => {
@@ -809,3 +833,145 @@ sb.auth.onAuthStateChange((ev, session) => {
   $('#login').classList.toggle('hide', !!session || !!LOGIN_URL);
   if (session && !S.loaded) { S.loaded = true; load(); }
 });
+
+
+/* ---------- suivi des candidats ---------- */
+// Le suivi est rangé dans la fiche du CV (profile.track) : code fixe, nom réel, coordonnées, verticale, statut, notes et soumissions.
+function nextRef(extra = new Set()) { const u = usedRefs(); for (let i = 0; ; i++) { const r = refCode(i); if (!u.has(r) && !extra.has(r)) return r; } }
+function refOf(c) {
+  if (!c) return 'A';
+  if (trk(c).ref) return trk(c).ref;
+  // Pas encore de code : même lettre qu'avant (ordre d'import), si elle est libre.
+  const i = [...S.cvs.values()].sort((a, b) => (a.created_at || '').localeCompare(b.created_at || '')).findIndex((x) => x.id === c.id);
+  const r = refCode(Math.max(0, i)); return usedRefs().has(r) ? nextRef() : r;
+}
+function newTrack(prof, text, file) {
+  const t = String(text || '');
+  const email = (t.match(/[\w.+-]+@[\w-]+\.[\w.-]+/) || [])[0] || '';
+  const phone = (t.match(/(?:\+41|0041|0)\s?\(?\d{2}\)?[\s.]?\d{3}[\s.]?\d{2}[\s.]?\d{2}/) || [])[0] || '';
+  return { ref: nextRef(), real_name: prof?.name || String(file || '').replace(/\.[^.]+$/, ''), email, phone, vertical: prof?.vertical || verts(prof?.title || '')[0] || '', status: 'actif', subs: [], created: today() };
+}
+// Donne un code fixe aux CV importés avant le suivi (même lettre qu'avant quand c'est possible).
+async function fixRefs() {
+  const todo = [...S.cvs.values()].filter((c) => !trk(c).ref).sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
+  for (const c of todo) {
+    const track = { ...newTrack(c.profile, c.text, c.file || c.name), ...trk(c), ref: refOf(c), real_name: trk(c).real_name || c.profile?.name || c.name };
+    const profile = { ...(c.profile || {}), track };
+    const { error } = await sb.from('radar_cvs').update({ profile }).eq('id', c.id);
+    if (!error) S.cvs.set(c.id, { ...c, profile });
+  }
+  if (todo.length) { renderSuivi(); renderCvList(); }
+}
+async function saveTrack(id, patch) {
+  const c = S.cvs.get(id); if (!c) return false;
+  const profile = { ...(c.profile || {}), track: { ...trk(c), ref: refOf(c), ...patch, updated: new Date().toISOString() } };
+  const { error } = await sb.from('radar_cvs').update({ profile }).eq('id', id);
+  if (error) { alert('Enregistrement impossible : ' + error.message); return false; }
+  S.cvs.set(id, { ...c, profile }); renderSuivi(); if (cvSel === id) renderCv();
+  return true;
+}
+function subLabel(x) { const j = x.job_id ? S.jobs.get(x.job_id) : null; return { title: x.title || j?.title || 'Poste', company: x.company || j?.company || '', key: x.company_key || j?.company_key || '', url: x.url || j?.url || '' }; }
+function renderSuivi() {
+  if (!$('#stab')) return;
+  const sv = $('#svert'), ss = $('#sst');
+  if (sv.options.length < 2) sv.innerHTML = '<option value="">Toutes les verticales</option>' + VERT_NAMES.map((v) => `<option>${esc(v)}</option>`).join('');
+  if (ss.options.length < 2) ss.innerHTML = '<option value="">Tous (hors archivés)</option>' + Object.entries(CST).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
+  const all = [...S.cvs.values()], q = norm($('#sq').value), fv = sv.value, fs = ss.value;
+  const subsAll = all.flatMap(subOf);
+  $('#skpi').innerHTML = `<div><b>${all.filter((c) => (trk(c).status || 'actif') !== 'archive').length}</b><span>candidats suivis</span></div><div><b>${subsAll.length}</b><span>soumissions</span></div><div><b>${subsAll.filter((x) => ['entretien', 'offre'].includes(x.status)).length}</b><span>entretiens et offres en cours</span></div><div><b>${subsAll.filter((x) => x.status === 'place').length}</b><span>placements</span></div>`;
+  const rows = all.filter((c) => {
+    const st = trk(c).status || 'actif';
+    if (fs ? st !== fs : st === 'archive') return false;
+    if (fv && vertOf(c) !== fv) return false;
+    if (q && !norm([refOf(c), realName(c), titleOf(c), vertOf(c), trk(c).email, ...subOf(c).map((x) => { const l = subLabel(x); return l.title + ' ' + l.company; })].join(' ')).includes(q)) return false;
+    return true;
+  }).sort((a, b) => lastAct(b).localeCompare(lastAct(a)));
+  $('#stab tbody').innerHTML = rows.map((c) => {
+    const subs = subOf(c), st = trk(c).status || 'actif', last = [...subs].sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
+    const ll = last ? subLabel(last) : null;
+    return `<tr><td><span class="cref">${esc(refOf(c))}</span></td><td><button class="co" data-cand="${esc(c.id)}" data-opencand="1">${esc(realName(c))}</button>${trk(c).phone ? `<br><span class="small muted tel">${esc(trk(c).phone)}</span>` : ''}</td><td>${esc(vertOf(c))}</td><td class="small">${esc(titleOf(c))}</td><td><span class="cst cst-${st}">${esc(CST[st] || st)}</span></td><td>${subs.length}${ll ? `<br><span class="small muted">${esc(ll.company)} · <span class="cst cst-${last.status}">${esc(SUBST[last.status] || '')}</span></span>` : ''}</td><td class="small">${frD(lastAct(c))}</td></tr>`;
+  }).join('') || '<tr><td colspan="7" class="muted">Aucun candidat. Importez un CV dans « Candidats (CV) » ou cliquez sur « Ajouter un candidat ».</td></tr>';
+}
+function jobOptions(c) {
+  const ms = new Map((c?.matches || []).map((m) => [m.id, m.score]));
+  const list = groups().filter((g) => !g.hidden).sort((a, b) => (ms.get(b.id) || 0) - (ms.get(a.id) || 0) || (b.first_seen || '').localeCompare(a.first_seen || '')).slice(0, 400);
+  return '<option value="">Choisir une annonce du Radar…</option>' + list.map((g) => `<option value="${esc(g.id)}">${ms.has(g.id) ? ms.get(g.id) + ' % · ' : ''}${esc(g.title)} — ${esc(g.company)}</option>`).join('');
+}
+function openCand(id) {
+  const c = S.cvs.get(id); if (!c) return;
+  const t = trk(c), st = t.status || 'actif', subs = [...subOf(c)].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  openDr(`<button class="x" data-close>Fermer</button><h2 id="drT"><span class="cref">${esc(refOf(c))}</span> ${esc(realName(c))}</h2>
+<p class="muted small">Sur le CV anonymisé : « Candidat ${esc(refOf(c))}${vertOf(c) ? ' — ' + esc(vertOf(c)) : ''} »${c.file ? ' · fichier : ' + esc(c.file) : ''}</p>
+<div class="bar" style="margin:8px 0 12px">${c.text ? `<button class="pri" data-tfcv="${esc(c.id)}">${c.profile?.tfcv ? 'Ouvrir le CV anonymisé' : 'Créer le CV anonymisé'}</button>` : ''}${c.text ? `<button data-cv="${esc(c.id)}" data-gocv="1">Voir le profil et le matching</button>` : '<span class="small muted">Ajouté sans CV : importez son CV dans « Candidats (CV) » pour le matching et le CV anonymisé.</span>'}</div>
+<form id="candF"><div class="fgrid">
+<label>Code<input name="ref" value="${esc(refOf(c))}" maxlength="4" required></label>
+<label>Statut<select name="status">${Object.entries(CST).map(([k, l]) => `<option value="${k}"${k === st ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+<label>Nom réel<input name="real_name" value="${esc(realName(c))}" required></label>
+<label>Verticale<select name="vertical"><option value="">—</option>${VERT_NAMES.map((v) => `<option${v === vertOf(c) ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+<label>E-mail<input name="email" type="email" value="${esc(t.email || '')}"></label>
+<label>Téléphone<input name="phone" value="${esc(t.phone || '')}"></label>
+<label>Poste / intitulé<input name="title" value="${esc(titleOf(c))}"></label>
+<label>Disponibilité, préavis<input name="avail" value="${esc(t.avail || '')}"></label>
+<label>Salaire souhaité<input name="salary" value="${esc(t.salary || '')}"></label>
+<label>Lieu, mobilité<input name="mobility" value="${esc(t.mobility || c.profile?.location || '')}"></label>
+<label class="full">Notes<textarea name="notes" style="min-height:80px">${esc(t.notes || '')}</textarea></label>
+</div><div class="bar" style="margin:10px 0 0"><button class="pri">Enregistrer</button><span class="small muted" id="candM"></span></div></form>
+<h3 style="font-size:19px;margin-top:22px">Offres auxquelles le candidat a été soumis (${subs.length})</h3>
+<div class="subs">${subs.map((x) => { const l = subLabel(x); return `<div class="sub"><div><b>${okUrl(l.url) ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}</a>` : esc(l.title)}</b><div class="meta">${l.key ? `<button class="co" data-co="${esc(l.key)}">${esc(l.company)}</button>` : `<span>${esc(l.company)}</span>`}<span>soumis le ${frD(x.date)}</span></div>${x.notes ? `<p class="small" style="margin:3px 0 0">${esc(x.notes)}</p>` : ''}</div><select data-substat="${esc(x.id)}" data-cand="${esc(c.id)}" aria-label="Statut de la soumission">${Object.entries(SUBST).map(([k, v]) => `<option value="${k}"${k === x.status ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select><button data-delsub="${esc(x.id)}" data-cand="${esc(c.id)}" aria-label="Retirer">Retirer</button></div>`; }).join('') || '<p class="muted small">Aucune soumission pour l\'instant.</p>'}</div>
+<form id="subF" style="margin-top:12px"><div class="fgrid">
+<label class="full">Annonce du Radar<select name="job_id">${jobOptions(c)}</select></label>
+<label>…ou entreprise (hors Radar)<input name="company" placeholder="Entreprise"></label>
+<label>Poste<input name="title" placeholder="Intitulé du poste"></label>
+<label>Date<input name="date" type="date" value="${today()}"></label>
+<label>Statut<select name="status">${Object.entries(SUBST).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
+<label class="full">Note (contact, retour du client…)<input name="notes"></label>
+</div><div class="bar" style="margin:10px 0 0"><button class="pri">Ajouter la soumission</button><span class="small muted" id="subM"></span></div></form>`);
+  $('#dr').dataset.cand = id;
+  $('#candF').onsubmit = async (e) => {
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); f.ref = f.ref.trim().toUpperCase();
+    if ([...S.cvs.values()].some((x) => x.id !== id && trk(x).ref === f.ref)) { $('#candM').textContent = `Le code ${f.ref} est déjà pris.`; return; }
+    if (await saveTrack(id, f)) { if (f.real_name) { await sb.from('radar_cvs').update({ name: f.real_name }).eq('id', id); S.cvs.get(id).name = f.real_name; } openCand(id); renderCvList(); $('#candM').textContent = 'Enregistré.'; }
+  };
+  $('#subF').onsubmit = async (e) => {
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
+    if (!f.job_id && !f.company.trim()) { $('#subM').textContent = 'Choisissez une annonce ou indiquez une entreprise.'; return; }
+    await addSub(id, f, false);
+  };
+}
+async function addSub(id, f, fromMatch) {
+  const c = S.cvs.get(id); if (!c) return;
+  const j = f.job_id ? S.jobs.get(f.job_id) : null;
+  const x = { id: 's' + Date.now().toString(36), job_id: j?.id || null, title: (f.title || '').trim() || j?.title || '', company: (f.company || '').trim() || j?.company || '', company_key: j?.company_key || (f.company ? ckeyOf(f.company) : ''), url: j?.url || '', date: f.date || today(), status: f.status || 'envoye', notes: (f.notes || '').trim() };
+  const st = trk(c).status || 'actif';
+  const ok = await saveTrack(id, { subs: [...subOf(c), x], status: ['actif', 'pause'].includes(st) ? 'soumis' : st });
+  if (!ok) return;
+  if (fromMatch) { renderCv(); $('#cvmsg').textContent = `Soumission enregistrée : ${x.title} — ${x.company}.`; } else openCand(id);
+}
+$('#sq').oninput = renderSuivi; $('#svert').onchange = renderSuivi; $('#sst').onchange = renderSuivi;
+$('#addCand').onclick = () => {
+  openDr(`<button class="x" data-close>Fermer</button><h2 id="drT">Ajouter un candidat</h2><p class="muted small">Pour un candidat anonymisé hors du Radar. Pour le matching et le CV anonymisé automatique, importez plutôt son CV dans « Candidats (CV) ».</p>
+<form id="newCandF"><div class="fgrid"><label>Code<input name="ref" value="${esc(nextRef())}" maxlength="4" required></label><label>Nom réel<input name="real_name" required></label>
+<label>Verticale<select name="vertical"><option value="">—</option>${VERT_NAMES.map((v) => `<option>${esc(v)}</option>`).join('')}</select></label><label>Poste / intitulé<input name="title"></label>
+<label>E-mail<input name="email" type="email"></label><label>Téléphone<input name="phone"></label></div>
+<div class="bar" style="margin:10px 0 0"><button class="pri">Créer la fiche</button><span class="small muted" id="ncM"></span></div></form>`);
+  $('#newCandF').onsubmit = async (e) => {
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); f.ref = f.ref.trim().toUpperCase();
+    if (usedRefs().has(f.ref)) { $('#ncM').textContent = `Le code ${f.ref} est déjà pris.`; return; }
+    const doc = { name: f.real_name, file: null, matches: [], text: null, profile: { title: f.title || '', vertical: f.vertical || '', track: { ...f, status: 'actif', subs: [], created: today() } } };
+    const { data, error } = await sb.from('radar_cvs').insert(doc).select().single();
+    if (error) { $('#ncM').textContent = 'Enregistrement impossible : ' + error.message; return; }
+    S.cvs.set(data.id, data); renderSuivi(); renderCvList(); openCand(data.id);
+  };
+};
+$('#csvCand').onclick = () => {
+  const c2 = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const lines = [['Code', 'Nom réel', 'E-mail', 'Téléphone', 'Verticale', 'Poste', 'Statut', 'Soumission : date', 'Soumission : entreprise', 'Soumission : poste', 'Soumission : statut', 'Notes'].map(c2).join(';')];
+  for (const c of [...S.cvs.values()].sort((a, b) => refOf(a).localeCompare(refOf(b)))) {
+    const base = [refOf(c), realName(c), trk(c).email, trk(c).phone, vertOf(c), titleOf(c), CST[trk(c).status || 'actif']];
+    const subs = subOf(c);
+    if (!subs.length) lines.push([...base, '', '', '', '', trk(c).notes].map(c2).join(';'));
+    for (const x of subs) { const l = subLabel(x); lines.push([...base, x.date, l.company, l.title, SUBST[x.status], x.notes].map(c2).join(';')); }
+  }
+  const u = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = u; a.download = `TalentFlux-suivi-candidats-${today()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+};

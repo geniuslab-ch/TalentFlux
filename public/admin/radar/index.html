@@ -74,7 +74,7 @@ nav a[aria-current=page]{color:var(--ink);border-color:var(--acc)}
   </div>
 </header>
 <nav><div class="wrap">
-  <a href="#annonces">Annonces</a><a href="#entreprises">Entreprises</a><a href="#candidats">Candidats (CV)</a><a href="#sourcing">Sourcing LinkedIn</a><a href="#recherches">Recherches et réglages</a>
+  <a href="#annonces">Annonces</a><a href="#entreprises">Entreprises</a><a href="#candidats">Candidats (CV)</a><a href="#suivi">Suivi candidats</a><a href="#sourcing">Sourcing LinkedIn</a><a href="#recherches">Recherches et réglages</a>
 </div></nav>
 
 <style>
@@ -178,6 +178,25 @@ details.coldl{margin-top:22px}details.coldl summary{cursor:pointer;font-weight:6
   </div>
 </section>
 
+
+<style>
+.sk{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px}.sk div{background:light-dark(#f1f2f7,#1a1d2e);border-radius:10px;padding:8px 12px;min-width:110px}.sk b{display:block;font:600 22px/1.1 Spectral,serif;color:var(--acc)}.sk span{font-size:13px;color:var(--mute)}
+.cref{display:inline-block;min-width:34px;text-align:center;font-weight:700;color:var(--acc);background:light-dark(#e9ecff,#151a45);border-radius:6px;padding:2px 6px}
+.cst{display:inline-block;font-size:12.5px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.cst-soumis,.cst-envoye{border-color:#9aa3f0}.cst-entretien,.cst-offre{border-color:#e0a030;color:light-dark(#8a5a00,#f0c060)}.cst-place{border-color:#1f9d6b;color:light-dark(#127a52,#5fd3a3)}.cst-refuse,.cst-archive{color:var(--mute)}
+.subs{margin:8px 0 0}.sub{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}@media(max-width:600px){.fgrid{grid-template-columns:1fr}}
+.fgrid label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mute)}.fgrid .full{grid-column:1/-1}
+</style>
+<section id="v-suivi" class="hide">
+  <div class="sk" id="skpi"></div>
+  <div class="bar"><input type="search" id="sq" placeholder="Chercher : code, nom, poste, entreprise…" aria-label="Chercher un candidat">
+    <select id="svert" aria-label="Verticale"><option value="">Toutes les verticales</option></select>
+    <select id="sst" aria-label="Statut"><option value="">Tous (hors archivés)</option></select>
+    <button class="pri" id="addCand">Ajouter un candidat</button><button id="csvCand">Exporter (CSV)</button></div>
+  <p class="small muted">Chaque CV importé ou candidat ajouté reçoit un code fixe (A, B, C…) : c'est la lettre imprimée sur son CV anonymisé. Cliquez sur une ligne pour la fiche complète et les offres auxquelles le candidat a été soumis.</p>
+  <div class="scroll"><table class="stack" id="stab"><thead><tr><th>Code</th><th>Nom réel</th><th>Verticale</th><th>Poste</th><th>Statut</th><th>Soumissions</th><th>Dernière action</th></tr></thead><tbody></tbody></table></div>
+</section>
 <style>
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
 @media(max-width:760px){.grid2{grid-template-columns:minmax(0,1fr)}}
