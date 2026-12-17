@@ -444,7 +444,7 @@ function localRank(text, prof) {
     return { g, s: ok ? hit / tt.length : 0 };
   }).filter((x) => x.s >= 0.5).sort((a, b) => b.s - a.s).slice(0, 40);
 }
-async function matchCv(text, name, id) {
+async function matchCv(text, name, id, file) {
   const msg = $('#cvmsg'); let prof = null, aiErr = null;
   msg.textContent = 'Claude lit le CV…';
   try { prof = (await ai({ action: 'profile', text })).profile; } catch (e) { aiErr = e.message; }
@@ -472,6 +472,7 @@ async function matchCv(text, name, id) {
   const { data, error } = await q;
   if (error) { msg.textContent = 'Enregistrement impossible : ' + error.message; return; }
   S.cvs.set(data.id, data); cvSel = data.id; renderCvList();
+  if (file) await storeCv(data.id, file);
   msg.textContent = aiErr ? 'Claude n\'a pas pu analyser ce CV (' + aiErr + '). Résultat approximatif par mots-clés.' : matches.length ? `${matches.length} annonces correspondantes.` : 'Aucune annonce pertinente dans la base pour ce profil. Lancez les recherches suggérées ci-dessous.';
 }
 // Lance les recherches suggérées pour un candidat, les ajoute à la mise à jour quotidienne, puis relance le matching.
@@ -493,7 +494,7 @@ async function searchForCv(id) {
 }
 async function onCv(f) {
   if (!f) return; $('#cvmsg').textContent = 'Lecture du fichier…';
-  try { const t = await fileText(f); if (t.trim().length < 80) throw new Error('Texte illisible : le PDF est peut-être une image scannée.'); await matchCv(t, f.name, null); }
+  try { const t = await fileText(f); if (t.trim().length < 80) throw new Error('Texte illisible : le PDF est peut-être une image scannée.'); await matchCv(t, f.name, null, f); }
   catch (e) { $('#cvmsg').textContent = e.message || String(e); }
 }
 $('#cvin').onchange = async (e) => { await onCv(e.target.files[0]); e.target.value = ''; };
@@ -722,6 +723,7 @@ document.addEventListener('click', async (e) => {
   else if (d.hide) { const j = S.jobs.get(d.hide); if (j) { j.hidden = true; renderAll(); await sb.from('radar_jobs').update({ hidden: true }).eq('id', d.hide); } }
   else if (d.dels) { S.searches.delete(d.dels); renderSearches(); await sb.from('radar_searches').delete().eq('id', d.dels); }
   else if (d.cv) { cvSel = d.cv; renderCvList(); if (d.gocv) { closeDr(); location.hash = '#candidats'; } }
+  else if (d.viewcv) viewCv(d.viewcv);
   else if (d.mand) openMand(d.mand);
   else if (d.mkmand) newMand({ job_id: d.mkmand });
   else if (d.msrc) { const m = S.mands.get(d.msrc); if (m?.job_id) { closeDr(); openSourcing(m.job_id); } }
@@ -897,7 +899,7 @@ function renderSuivi() {
   $('#stab tbody').innerHTML = rows.map((c) => {
     const subs = subOf(c), st = trk(c).status || 'actif', last = [...subs].sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
     const ll = last ? subLabel(last) : null;
-    return `<tr><td><span class="cref">${esc(refOf(c))}</span></td><td><button class="co" data-cand="${esc(c.id)}" data-opencand="1">${esc(realName(c))}</button>${trk(c).phone ? `<br><span class="small muted tel">${esc(trk(c).phone)}</span>` : ''}</td><td>${esc(vertOf(c))}</td><td class="small">${esc(titleOf(c))}</td><td><span class="cst cst-${st}">${esc(CST[st] || st)}</span></td><td>${subs.length}${ll ? `<br><span class="small muted">${esc(ll.company)} · <span class="cst cst-${last.status}">${esc(SUBST[last.status] || '')}</span></span>` : ''}</td><td class="small">${frD(lastAct(c))}</td></tr>`;
+    return `<tr><td><span class="cref">${esc(refOf(c))}</span></td><td><button class="co" data-cand="${esc(c.id)}" data-opencand="1">${esc(realName(c))}</button> ${cvBtn(c)}${trk(c).phone ? `<br><span class="small muted tel">${esc(trk(c).phone)}</span>` : ''}</td><td>${esc(vertOf(c))}</td><td class="small">${esc(titleOf(c))}</td><td><span class="cst cst-${st}">${esc(CST[st] || st)}</span></td><td>${subs.length}${ll ? `<br><span class="small muted">${esc(ll.company)} · <span class="cst cst-${last.status}">${esc(SUBST[last.status] || '')}</span></span>` : ''}</td><td class="small">${frD(lastAct(c))}</td></tr>`;
   }).join('') || '<tr><td colspan="7" class="muted">Aucun candidat. Importez un CV dans « Candidats (CV) » ou cliquez sur « Ajouter un candidat ».</td></tr>';
 }
 function jobOptions(c) {
@@ -911,7 +913,9 @@ function openCand(id) {
   const t = trk(c), st = t.status || 'actif', subs = [...subOf(c)].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   openDr(`<button class="x" data-close>Fermer</button><h2 id="drT"><span class="cref">${esc(refOf(c))}</span> ${esc(realName(c))}</h2>
 <p class="muted small">Sur le CV anonymisé : « Candidat ${esc(refOf(c))}${vertOf(c) ? ' — ' + esc(vertOf(c)) : ''} »${c.file ? ' · fichier : ' + esc(c.file) : ''}</p>
-<div class="bar" style="margin:8px 0 12px">${c.text ? `<button class="pri" data-tfcv="${esc(c.id)}">${c.profile?.tfcv ? 'Ouvrir le CV anonymisé' : 'Créer le CV anonymisé'}</button>` : ''}${c.text ? `<button data-cv="${esc(c.id)}" data-gocv="1">Voir le profil et le matching</button>` : '<span class="small muted">Ajouté sans CV : importez son CV dans « Candidats (CV) » pour le matching et le CV anonymisé.</span>'}</div>
+<div class="bar" style="margin:8px 0 6px">${trk(c).file_path || c.text ? `<button class="pri" data-viewcv="${esc(c.id)}">Voir le CV${trk(c).file_path ? '' : ' (texte)'}</button>` : ''}${c.text ? `<button data-tfcv="${esc(c.id)}">${c.profile?.tfcv ? 'CV anonymisé' : 'Créer le CV anonymisé'}</button><button data-cv="${esc(c.id)}" data-gocv="1">Profil et matching</button>` : ''}<label class="btn" style="cursor:pointer">${trk(c).file_path ? 'Remplacer le CV' : 'Joindre le CV'}<input type="file" id="cvAttach" accept=".pdf,.docx,.txt" class="hide"></label></div>
+<p class="small muted" id="cvAttM" style="margin:0 0 10px">${trk(c).file_path ? 'Fichier : ' + esc(trk(c).file_name || '') : c.text ? 'Seul le texte du CV a été gardé à l\'import : joignez le fichier original pour le revoir tel quel.' : 'Aucun CV : joignez-le pour l\'analyse, le matching et le CV anonymisé.'}</p>
+${c.profile?.summary || c.profile?.skills?.length ? `<div class="small" style="background:light-dark(#f4f5fa,#171a2b);border-radius:8px;padding:10px 12px;margin:0 0 12px">${c.profile.summary ? `<p style="margin:0 0 6px">${esc(c.profile.summary)}</p>` : ''}<p class="muted" style="margin:0">${[c.profile.seniority, c.profile.years ? c.profile.years + ' ans d\'expérience' : '', c.profile.location, (c.profile.languages || []).join(', ')].filter(Boolean).map(esc).join(' · ')}</p>${c.profile.skills?.length ? `<p style="margin:6px 0 0">${c.profile.skills.slice(0, 12).map(esc).join(' · ')}</p>` : ''}</div>` : ''}
 <form id="candF"><div class="fgrid">
 <label>Code<input name="ref" value="${esc(refOf(c))}" maxlength="4" required></label>
 <label>Statut<select name="status">${Object.entries(CST).map(([k, l]) => `<option value="${k}"${k === st ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
@@ -936,6 +940,17 @@ function openCand(id) {
 <label class="full">Note (contact, retour du client…)<input name="notes"></label>
 </div><div class="bar" style="margin:10px 0 0"><button class="pri">Ajouter la soumission</button><span class="small muted" id="subM"></span></div></form>`);
   $('#dr').dataset.cand = id;
+  $('#cvAttach').onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return; const m = $('#cvAttM');
+    m.textContent = 'Envoi du CV…';
+    if (!(await storeCv(id, f))) { m.textContent = 'Envoi impossible : ' + (S.cvStoreErr || '') + (/bucket|not found/i.test(S.cvStoreErr || '') ? ' — lancez radar-cv-files.sql dans Supabase.' : ''); return; }
+    const c2 = S.cvs.get(id);
+    if (!c2.text) {
+      m.textContent = 'CV enregistré. Claude l\'analyse et cherche les annonces correspondantes…';
+      try { const t = await fileText(f); if (t.trim().length >= 80) { cvSel = id; await matchCv(t, f.name, id); await sb.from('radar_cvs').update({ file: f.name }).eq('id', id); } } catch {}
+    }
+    openCand(id);
+  };
   $('#candF').onsubmit = async (e) => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); f.ref = f.ref.trim().toUpperCase();
     if ([...S.cvs.values()].some((x) => x.id !== id && trk(x).ref === f.ref)) { $('#candM').textContent = `Le code ${f.ref} est déjà pris.`; return; }
@@ -1067,7 +1082,7 @@ function openMand(id) {
 <p style="margin:2px 0 6px"><button class="co" data-co="${esc(m.company_key)}">${esc(m.company)}</button> <span class="cst mst-${m.status}">${esc(MST[m.status])}</span> <span class="small muted">· ${esc(feeTxt(m))}${m.salary ? ' · salaire ' + esc(m.salary) : ''} · ouvert le ${frD(m.opened_on)}${m.deadline ? ' · échéance ' + frD(m.deadline) : ''}</span></p>
 <div class="bar" style="margin:8px 0 14px">${m.job_id ? `<button class="pri" data-msrc="${esc(m.id)}">Sourcer sur LinkedIn</button>` : ''}</div>
 <h3 style="font-size:19px">Candidats liés (${ls.length})</h3>
-<div class="subs">${ls.map(({ c, x }) => `<div class="sub"><div><span class="cref">${esc(refOf(c))}</span> <button class="co" data-cand="${esc(c.id)}" data-opencand="1">${esc(realName(c))}</button><div class="meta"><span>${esc(vertOf(c))}</span><span>${esc(titleOf(c))}</span><span>depuis le ${frD(x.date)}</span></div>${x.notes ? `<p class="small" style="margin:3px 0 0">${esc(x.notes)}</p>` : ''}</div><select data-substat="${esc(x.id)}" data-cand="${esc(c.id)}" aria-label="Étape">${Object.entries(SUBST).map(([k, v]) => `<option value="${k}"${k === x.status ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select><button data-delsub="${esc(x.id)}" data-cand="${esc(c.id)}">Retirer</button></div>`).join('') || '<p class="muted small">Aucun candidat lié pour l\'instant.</p>'}</div>
+<div class="subs">${ls.map(({ c, x }) => `<div class="sub"><div><span class="cref">${esc(refOf(c))}</span> <button class="co" data-cand="${esc(c.id)}" data-opencand="1">${esc(realName(c))}</button> ${cvBtn(c)}<div class="meta"><span>${esc(vertOf(c))}</span><span>${esc(titleOf(c))}</span><span>depuis le ${frD(x.date)}</span></div>${x.notes ? `<p class="small" style="margin:3px 0 0">${esc(x.notes)}</p>` : ''}</div><select data-substat="${esc(x.id)}" data-cand="${esc(c.id)}" aria-label="Étape">${Object.entries(SUBST).map(([k, v]) => `<option value="${k}"${k === x.status ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select><button data-delsub="${esc(x.id)}" data-cand="${esc(c.id)}">Retirer</button></div>`).join('') || '<p class="muted small">Aucun candidat lié pour l\'instant.</p>'}</div>
 <form id="mlinkF" class="bar" style="margin:12px 0 0"><select name="cand" aria-label="Candidat à lier" style="flex:1;min-width:200px"><option value="">Lier un candidat…</option>${others.map((c) => `<option value="${esc(c.id)}">${esc(refOf(c))} · ${esc(realName(c))}${vertOf(c) ? ' · ' + esc(vertOf(c)) : ''}</option>`).join('')}</select><select name="status" aria-label="Étape">${Object.entries(SUBST).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select><button class="pri">Lier</button></form>
 ${sugg.length ? `<p class="small muted" style="margin:10px 0 4px">Candidats de la même verticale (${esc(mv)}) :</p><div class="chips">${sugg.map((c) => `<button data-mlink="${esc(c.id)}" data-mandid="${esc(m.id)}">+ ${esc(refOf(c))} · ${esc(realName(c))}</button>`).join('')}</div>` : ''}
 <details style="margin-top:22px"><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Modifier le mandat</summary><form id="mandF">${mandForm(m)}<div class="bar" style="margin:10px 0 0"><button class="pri">Enregistrer</button><button type="button" id="mandDel">Supprimer le mandat</button><span class="small muted" id="mandM"></span></div></form></details>`);
@@ -1085,3 +1100,36 @@ ${sugg.length ? `<p class="small muted" style="margin:10px 0 4px">Candidats de l
   };
 }
 $('#mq').oninput = renderMands; $('#mst').onchange = renderMands; $('#addMand').onclick = () => newMand();
+
+
+/* ---------- CV original (stockage privé Supabase) ---------- */
+const CV_BUCKET = 'radar-cvs';
+const safeName = (n) => String(n || 'cv').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '_').slice(-80);
+async function storeCv(id, f) {
+  const path = `${id}/${Date.now()}-${safeName(f.name)}`;
+  const { error } = await sb.storage.from(CV_BUCKET).upload(path, f, { contentType: f.type || undefined, upsert: true });
+  if (error) { S.cvStoreErr = error.message; return false; }
+  const old = trk(S.cvs.get(id)).file_path;
+  await saveTrack(id, { file_path: path, file_name: f.name });
+  if (old && old !== path) sb.storage.from(CV_BUCKET).remove([old]);
+  return true;
+}
+// Page simple pour un CV dont on n'a que le texte (importé avant le stockage des fichiers).
+function cvTextPage(c) {
+  return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>CV — ${esc(realName(c))}</title><style>body{font:15px/1.55 system-ui,sans-serif;max-width:820px;margin:32px auto;padding:0 20px;color:#222}h1{font-size:22px;margin:0 0 4px}p.m{color:#777;margin:0 0 20px;font-size:13px}pre{white-space:pre-wrap;font:inherit}</style></head><body><h1>${esc(refOf(c))} · ${esc(realName(c))}</h1><p class="m">Texte du CV tel qu'il a été importé${c.file ? ' (' + esc(c.file) + ')' : ''}. Le fichier original n'a pas été conservé : joignez-le depuis la fiche du candidat.</p><pre>${esc(c.text || '')}</pre></body></html>`;
+}
+async function viewCv(id) {
+  const c = S.cvs.get(id); if (!c) return;
+  const path = trk(c).file_path;
+  if (!path && !c.text) { if (c.profile?.tfcv) return openTfcv(id); openCand(id); return; }
+  const w = window.open('', '_blank');
+  if (path) {
+    if (w) w.document.write('<p style="font:16px system-ui;padding:40px">Ouverture du CV…</p>');
+    const { data, error } = await sb.storage.from(CV_BUCKET).createSignedUrl(path, 600);
+    if (!error && data?.signedUrl) { if (w && !w.closed) w.location.replace(data.signedUrl); else location.assign(data.signedUrl); return; }
+  }
+  const u = URL.createObjectURL(new Blob([cvTextPage(c)], { type: 'text/html;charset=utf-8' }));
+  setTimeout(() => URL.revokeObjectURL(u), 10 * 60 * 1000);
+  if (w && !w.closed) w.location.replace(u); else window.open(u, '_blank');
+}
+const cvBtn = (c) => (trk(c).file_path || c.text ? `<button data-viewcv="${esc(c.id)}" title="Voir le CV">CV</button>` : '');
