@@ -34,9 +34,12 @@ const DEF_AG = ['adecco', 'manpower', 'randstad', 'flexsis', 'proman', 'academic
 const ST = { '': 'Nouveau', contacte: 'Contacté', cold: 'Cold · pas intéressé', warm: 'Warm · ça dépend', hot: 'Hot · partenaire' };
 const SIG = 'Noura Schärer\nTalentFlux · recrutement et chasse de têtes en Suisse romande\n078 637 25 53 · talentflux.ch';
 // Suivi des candidats (voir plus bas).
+const MST = { ouvert: 'Ouvert', en_cours: 'En cours', pause: 'En pause', pourvu: 'Pourvu', perdu: 'Perdu', annule: 'Annulé' };
+const mActive = (m) => ['ouvert', 'en_cours', 'pause'].includes(m.status);
+const feeTxt = (m) => (m.fee_type === 'forfait' ? `CHF ${Number(m.fee_value || 5000).toLocaleString('fr-CH')} forfait` : `${m.fee_value ?? 10} % du salaire annuel`);
 const VERT_NAMES = ['IT', 'Ingénierie', 'Finance', 'Paysagisme', 'Juridique', 'BTP', 'Immobilier', 'Commercial', 'Pharma & Life Sciences', 'Télécom', 'Industrie', 'Jeunes diplômés', 'Autre'];
 const CST = { actif: 'Actif', soumis: 'Soumis', entretien: 'En entretien', place: 'Placé', pause: 'En pause', archive: 'Archivé' };
-const SUBST = { envoye: 'CV envoyé', entretien: 'Entretien', offre: 'Offre', place: 'Placé', refuse: 'Refusé', sans: 'Sans réponse' };
+const SUBST = { shortlist: 'Short-list', envoye: 'CV envoyé', entretien: 'Entretien', offre: 'Offre', place: 'Placé', refuse: 'Refusé', sans: 'Sans réponse' };
 const trk = (c) => c?.profile?.track || {};
 const subOf = (c) => trk(c).subs || [];
 const realName = (c) => trk(c).real_name || c?.name || 'Sans nom';
@@ -46,12 +49,12 @@ const refCode = (n) => { let s = ''; n++; while (n > 0) { const r = (n - 1) % 26
 const usedRefs = () => new Set([...S.cvs.values()].map((c) => trk(c).ref).filter(Boolean));
 const lastAct = (c) => { const d = subOf(c).map((x) => x.date || '').sort().pop(); return d || (trk(c).updated || c.created_at || '').slice(0, 10); };
 
-const S = { jobs: new Map(), cos: new Map(), searches: new Map(), cvs: new Map(), pros: new Map(), settings: null, run: null };
+const S = { jobs: new Map(), cos: new Map(), searches: new Map(), cvs: new Map(), pros: new Map(), mands: new Map(), settings: null, run: null };
 const F = { q: '', src: '', can: '', vert: '', age: '', st: '', ag: true, limit: 120 };
 let cvSel = null;
 
 /* ---------- navigation ---------- */
-const VIEWS = ['annonces', 'entreprises', 'candidats', 'suivi', 'sourcing', 'recherches'];
+const VIEWS = ['annonces', 'entreprises', 'candidats', 'suivi', 'mandats', 'sourcing', 'recherches'];
 function route() {
   const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'annonces';
   VIEWS.forEach((x) => $('#v-' + x).classList.toggle('hide', x !== v));
@@ -257,7 +260,7 @@ function kpis() {
   const r = S.run;
   $('#runline').textContent = r ? `Dernière mise à jour automatique : ${frD(r.ran_at.slice(0, 10))}${r.added != null ? ' · ' + r.added + ' nouvelles annonces' : ''}` : `${S.jobs.size} annonces enregistrées · mise à jour automatique chaque matin`;
 }
-function renderAll() { fillSelects(); renderJobs(); renderCos(); kpis(); renderSearches(); renderCvList(); renderSuivi(); fillSrcJobs(); renderPros(); }
+function renderAll() { fillSelects(); renderJobs(); renderCos(); kpis(); renderSearches(); renderCvList(); renderSuivi(); renderMands(); fillSrcJobs(); renderPros(); }
 
 /* ---------- écritures ---------- */
 function toast(m) { $('#lmsg').textContent = m; }
@@ -280,7 +283,7 @@ async function setStatus(k, st) {
 }
 
 /* ---------- fiche entreprise ---------- */
-function openDr(html) { $('#dr').innerHTML = html; $('#ov').classList.remove('hide'); $('#dr').querySelector('button,input,select')?.focus(); }
+function openDr(html) { delete $('#dr').dataset.cand; delete $('#dr').dataset.mand; $('#dr').innerHTML = html; $('#ov').classList.remove('hide'); $('#dr').querySelector('button,input,select')?.focus(); }
 function closeDr() { $('#ov').classList.add('hide'); $('#dr').innerHTML = ''; }
 function openCo(k) {
   const c = co(k), s = coStats().find((x) => x.key === k) || { name: c.name || k, offers: [] }, st = c.status || '';
@@ -719,9 +722,13 @@ document.addEventListener('click', async (e) => {
   else if (d.hide) { const j = S.jobs.get(d.hide); if (j) { j.hidden = true; renderAll(); await sb.from('radar_jobs').update({ hidden: true }).eq('id', d.hide); } }
   else if (d.dels) { S.searches.delete(d.dels); renderSearches(); await sb.from('radar_searches').delete().eq('id', d.dels); }
   else if (d.cv) { cvSel = d.cv; renderCvList(); if (d.gocv) { closeDr(); location.hash = '#candidats'; } }
+  else if (d.mand) openMand(d.mand);
+  else if (d.mkmand) newMand({ job_id: d.mkmand });
+  else if (d.msrc) { const m = S.mands.get(d.msrc); if (m?.job_id) { closeDr(); openSourcing(m.job_id); } }
+  else if (d.mlink) { await addSub(d.mlink, { mandate_id: d.mandid, status: 'shortlist' }, false); }
   else if (d.opencand !== undefined) openCand(d.cand);
   else if (d.marksub) await addSub(d.cand, { job_id: d.marksub }, true);
-  else if (d.delsub) { const c = S.cvs.get(d.cand); await saveTrack(d.cand, { subs: subOf(c).filter((x) => x.id !== d.delsub) }); openCand(d.cand); }
+  else if (d.delsub) { const c = S.cvs.get(d.cand); await saveTrack(d.cand, { subs: subOf(c).filter((x) => x.id !== d.delsub) }); reopen(d.cand); }
   else if (d.hrcontact) {
     const k = d.hrcontact, host = d.quick ? (t.closest('[data-hrbox]') || t.parentElement) : $('#hrm');
     t.disabled = true; const pg = progress(host, 100, 'Recherche du contact RH… (1 à 2 min)');
@@ -754,7 +761,7 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('change', async (e) => {
   const k = e.target.dataset?.st; if (k !== undefined) setStatus(k, e.target.value);
   const sid = e.target.dataset?.substat;
-  if (sid) { const id = e.target.dataset.cand, c = S.cvs.get(id); const v = e.target.value; await saveTrack(id, { subs: subOf(c).map((x) => (x.id === sid ? { ...x, status: v } : x)), ...(v === 'place' ? { status: 'place' } : ['entretien', 'offre'].includes(v) && ['actif', 'soumis'].includes(trk(c).status || 'actif') ? { status: 'entretien' } : {}) }); openCand(id); }
+  if (sid) { const id = e.target.dataset.cand, c = S.cvs.get(id); const v = e.target.value; await saveTrack(id, { subs: subOf(c).map((x) => (x.id === sid ? { ...x, status: v } : x)), ...(v === 'place' ? { status: 'place' } : ['entretien', 'offre'].includes(v) && ['actif', 'soumis'].includes(trk(c).status || 'actif') ? { status: 'entretien' } : {}) }); reopen(id); }
   const pid = e.target.dataset?.pst;
   if (pid) { const p = S.pros.get(pid); if (p) { p.status = e.target.value; renderPros(); await sb.from('radar_prospects').update({ status: p.status, updated_at: new Date().toISOString() }).eq('id', pid); } }
 });
@@ -800,6 +807,7 @@ async function load() {
     const { data: m } = await sb.from('radar_members').select('email').maybeSingle();
     if (!m) $('#runline').textContent = 'Ce compte n\'a pas accès aux données. Seul le compte propriétaire peut les voir.';
     try { S.pros = new Map((await all('radar_prospects')).map((p) => [p.id, p])); S.prosErr = false; } catch { S.prosErr = true; }
+    try { S.mands = new Map((await all('radar_mandates')).map((m) => [m.id, m])); S.mandErr = false; } catch { S.mandErr = true; }
     renderAll(); if (!m) return;
     fixRefs();
   } catch (e) { $('#runline').textContent = 'Lecture impossible : ' + (e.message || e); }
@@ -867,7 +875,7 @@ async function saveTrack(id, patch) {
   const profile = { ...(c.profile || {}), track: { ...trk(c), ref: refOf(c), ...patch, updated: new Date().toISOString() } };
   const { error } = await sb.from('radar_cvs').update({ profile }).eq('id', id);
   if (error) { alert('Enregistrement impossible : ' + error.message); return false; }
-  S.cvs.set(id, { ...c, profile }); renderSuivi(); if (cvSel === id) renderCv();
+  S.cvs.set(id, { ...c, profile }); renderSuivi(); renderMands(); if (cvSel === id) renderCv();
   return true;
 }
 function subLabel(x) { const j = x.job_id ? S.jobs.get(x.job_id) : null; return { title: x.title || j?.title || 'Poste', company: x.company || j?.company || '', key: x.company_key || j?.company_key || '', url: x.url || j?.url || '' }; }
@@ -878,7 +886,7 @@ function renderSuivi() {
   if (ss.options.length < 2) ss.innerHTML = '<option value="">Tous (hors archivés)</option>' + Object.entries(CST).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
   const all = [...S.cvs.values()], q = norm($('#sq').value), fv = sv.value, fs = ss.value;
   const subsAll = all.flatMap(subOf);
-  $('#skpi').innerHTML = `<div><b>${all.filter((c) => (trk(c).status || 'actif') !== 'archive').length}</b><span>candidats suivis</span></div><div><b>${subsAll.length}</b><span>soumissions</span></div><div><b>${subsAll.filter((x) => ['entretien', 'offre'].includes(x.status)).length}</b><span>entretiens et offres en cours</span></div><div><b>${subsAll.filter((x) => x.status === 'place').length}</b><span>placements</span></div>`;
+  $('#skpi').innerHTML = `<div><b>${all.filter((c) => (trk(c).status || 'actif') !== 'archive').length}</b><span>candidats suivis</span></div><div><b>${subsAll.filter((x) => x.status !== 'shortlist').length}</b><span>soumissions</span></div><div><b>${subsAll.filter((x) => ['entretien', 'offre'].includes(x.status)).length}</b><span>entretiens et offres en cours</span></div><div><b>${subsAll.filter((x) => x.status === 'place').length}</b><span>placements</span></div>`;
   const rows = all.filter((c) => {
     const st = trk(c).status || 'actif';
     if (fs ? st !== fs : st === 'archive') return false;
@@ -894,8 +902,9 @@ function renderSuivi() {
 }
 function jobOptions(c) {
   const ms = new Map((c?.matches || []).map((m) => [m.id, m.score]));
-  const list = groups().filter((g) => !g.hidden).sort((a, b) => (ms.get(b.id) || 0) - (ms.get(a.id) || 0) || (b.first_seen || '').localeCompare(a.first_seen || '')).slice(0, 400);
-  return '<option value="">Choisir une annonce du Radar…</option>' + list.map((g) => `<option value="${esc(g.id)}">${ms.has(g.id) ? ms.get(g.id) + ' % · ' : ''}${esc(g.title)} — ${esc(g.company)}</option>`).join('');
+  const mj = new Set([...S.mands.values()].filter((m) => !['pourvu', 'perdu', 'annule'].includes(m.status)).map((m) => m.job_id));
+  const list = groups().filter((g) => !g.hidden).sort((a, b) => (mj.has(b.id) - mj.has(a.id)) || (ms.get(b.id) || 0) - (ms.get(a.id) || 0) || (b.first_seen || '').localeCompare(a.first_seen || '')).slice(0, 400);
+  return '<option value="">Choisir un mandat ou une annonce du Radar…</option>' + list.map((g) => `<option value="${esc(g.id)}">${mj.has(g.id) ? 'MANDAT · ' : ''}${ms.has(g.id) ? ms.get(g.id) + ' % · ' : ''}${esc(g.title)} — ${esc(g.company)}</option>`).join('');
 }
 function openCand(id) {
   const c = S.cvs.get(id); if (!c) return;
@@ -917,7 +926,7 @@ function openCand(id) {
 <label class="full">Notes<textarea name="notes" style="min-height:80px">${esc(t.notes || '')}</textarea></label>
 </div><div class="bar" style="margin:10px 0 0"><button class="pri">Enregistrer</button><span class="small muted" id="candM"></span></div></form>
 <h3 style="font-size:19px;margin-top:22px">Offres auxquelles le candidat a été soumis (${subs.length})</h3>
-<div class="subs">${subs.map((x) => { const l = subLabel(x); return `<div class="sub"><div><b>${okUrl(l.url) ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}</a>` : esc(l.title)}</b><div class="meta">${l.key ? `<button class="co" data-co="${esc(l.key)}">${esc(l.company)}</button>` : `<span>${esc(l.company)}</span>`}<span>soumis le ${frD(x.date)}</span></div>${x.notes ? `<p class="small" style="margin:3px 0 0">${esc(x.notes)}</p>` : ''}</div><select data-substat="${esc(x.id)}" data-cand="${esc(c.id)}" aria-label="Statut de la soumission">${Object.entries(SUBST).map(([k, v]) => `<option value="${k}"${k === x.status ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select><button data-delsub="${esc(x.id)}" data-cand="${esc(c.id)}" aria-label="Retirer">Retirer</button></div>`; }).join('') || '<p class="muted small">Aucune soumission pour l\'instant.</p>'}</div>
+<div class="subs">${subs.map((x) => { const l = subLabel(x); return `<div class="sub"><div><b>${okUrl(l.url) ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}</a>` : esc(l.title)}</b><div class="meta">${l.key ? `<button class="co" data-co="${esc(l.key)}">${esc(l.company)}</button>` : `<span>${esc(l.company)}</span>`}<span>${x.status === 'shortlist' ? 'ajouté le' : 'soumis le'} ${frD(x.date)}</span>${x.mandate_id && S.mands.get(x.mandate_id) ? `<button class="co" data-mand="${esc(x.mandate_id)}">Mandat</button>` : ''}</div>${x.notes ? `<p class="small" style="margin:3px 0 0">${esc(x.notes)}</p>` : ''}</div><select data-substat="${esc(x.id)}" data-cand="${esc(c.id)}" aria-label="Statut de la soumission">${Object.entries(SUBST).map(([k, v]) => `<option value="${k}"${k === x.status ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select><button data-delsub="${esc(x.id)}" data-cand="${esc(c.id)}" aria-label="Retirer">Retirer</button></div>`; }).join('') || '<p class="muted small">Aucune soumission pour l\'instant.</p>'}</div>
 <form id="subF" style="margin-top:12px"><div class="fgrid">
 <label class="full">Annonce du Radar<select name="job_id">${jobOptions(c)}</select></label>
 <label>…ou entreprise (hors Radar)<input name="company" placeholder="Entreprise"></label>
@@ -941,11 +950,12 @@ function openCand(id) {
 async function addSub(id, f, fromMatch) {
   const c = S.cvs.get(id); if (!c) return;
   const j = f.job_id ? S.jobs.get(f.job_id) : null;
-  const x = { id: 's' + Date.now().toString(36), job_id: j?.id || null, title: (f.title || '').trim() || j?.title || '', company: (f.company || '').trim() || j?.company || '', company_key: j?.company_key || (f.company ? ckeyOf(f.company) : ''), url: j?.url || '', date: f.date || today(), status: f.status || 'envoye', notes: (f.notes || '').trim() };
+  const mand = f.mandate_id ? S.mands.get(f.mandate_id) : [...S.mands.values()].find((m) => j && m.job_id === j.id);
+  const x = { id: 's' + Date.now().toString(36), mandate_id: mand?.id || null, job_id: j?.id || mand?.job_id || null, title: (f.title || '').trim() || j?.title || mand?.title || '', company: (f.company || '').trim() || j?.company || mand?.company || '', company_key: j?.company_key || mand?.company_key || (f.company ? ckeyOf(f.company) : ''), url: j?.url || '', date: f.date || today(), status: f.status || 'envoye', notes: (f.notes || '').trim() };
   const st = trk(c).status || 'actif';
-  const ok = await saveTrack(id, { subs: [...subOf(c), x], status: ['actif', 'pause'].includes(st) ? 'soumis' : st });
+  const ok = await saveTrack(id, { subs: [...subOf(c), x], status: ['actif', 'pause'].includes(st) && x.status !== 'shortlist' ? 'soumis' : st });
   if (!ok) return;
-  if (fromMatch) { renderCv(); $('#cvmsg').textContent = `Soumission enregistrée : ${x.title} — ${x.company}.`; } else openCand(id);
+  if (fromMatch) { renderCv(); $('#cvmsg').textContent = `Soumission enregistrée : ${x.title} — ${x.company}.`; } else reopen(id);
 }
 $('#sq').oninput = renderSuivi; $('#svert').onchange = renderSuivi; $('#sst').onchange = renderSuivi;
 $('#addCand').onclick = () => {
@@ -975,3 +985,103 @@ $('#csvCand').onclick = () => {
   const u = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a'); a.href = u; a.download = `TalentFlux-suivi-candidats-${today()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
 };
+
+
+/* ---------- mandats ---------- */
+// Candidats liés à un mandat : soumissions de leur fiche de suivi qui pointent vers ce mandat (ou son annonce).
+function mandCands(m) {
+  const out = [];
+  for (const c of S.cvs.values()) for (const x of subOf(c)) if (x.mandate_id === m.id || (!x.mandate_id && m.job_id && x.job_id === m.job_id)) out.push({ c, x });
+  return out;
+}
+function reopen(candId) { const mid = $('#dr').dataset.mand; if (mid && S.mands.has(mid)) openMand(mid); else openCand(candId); }
+function renderMands() {
+  if (!$('#mtab')) return;
+  $('#mwarn').textContent = S.mandErr ? 'La table des mandats n\'existe pas encore : lancez radar-mandats.sql dans Supabase (SQL Editor), puis rechargez la page.' : '';
+  const all = [...S.mands.values()], q = norm($('#mq').value), f = $('#mst').value;
+  if ($('#mst').options.length < 3) $('#mst').innerHTML = '<option value="">Mandats actifs</option><option value="all">Tous</option>' + Object.entries(MST).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
+  const links = all.flatMap(mandCands);
+  $('#mkpi').innerHTML = `<div><b>${all.filter(mActive).length}</b><span>mandats actifs</span></div><div><b>${links.filter((l) => !['refuse', 'sans'].includes(l.x.status)).length}</b><span>candidats en process</span></div><div><b>${links.filter((l) => l.x.status !== 'shortlist').length}</b><span>candidats présentés</span></div><div><b>${all.filter((m) => m.status === 'pourvu').length}</b><span>mandats pourvus</span></div>`;
+  const rows = all.filter((m) => (f === 'all' ? true : f ? m.status === f : mActive(m)) && (!q || norm([m.title, m.company, m.location, ...mandCands(m).map((l) => refOf(l.c) + ' ' + realName(l.c))].join(' ')).includes(q)))
+    .sort((a, b) => (mActive(b) - mActive(a)) || (b.opened_on || '').localeCompare(a.opened_on || ''));
+  $('#mtab tbody').innerHTML = rows.map((m) => {
+    const ls = mandCands(m), by = {};
+    for (const l of ls) by[l.x.status] = (by[l.x.status] || 0) + 1;
+    return `<tr><td><button class="co" data-mand="${esc(m.id)}">${esc(m.title)}</button>${m.location ? `<br><span class="small muted">${esc(m.location)}</span>` : ''}</td><td><button class="co" data-co="${esc(m.company_key)}">${esc(m.company)}</button></td><td><span class="cst mst-${m.status}">${esc(MST[m.status] || m.status)}</span></td><td>${ls.length}<div class="pipe">${Object.entries(by).map(([k, n]) => `<span>${n} ${esc(SUBST[k] || k)}</span>`).join(' · ')}</div></td><td class="small">${esc(feeTxt(m))}</td><td class="small">${frD(m.opened_on)}</td></tr>`;
+  }).join('') || `<tr><td colspan="6" class="muted">${S.mandErr ? 'Table des mandats à créer (voir ci-dessus).' : 'Aucun mandat. Cliquez sur « Nouveau mandat ».'}</td></tr>`;
+  const linked = new Set(all.map((m) => m.job_id));
+  const orph = [...S.jobs.values()].filter((j) => j.source === 'Mandat' && !linked.has(j.id) && !j.hidden);
+  $('#morph').innerHTML = !S.mandErr && orph.length ? `<h3 style="font-size:18px;margin-top:24px">Offres collées dans le Sourcing, sans fiche mandat</h3>${orph.map((j) => `<div class="srow"><span><b>${esc(j.title)}</b> <span class="small muted">— ${esc(j.company)}${j.location ? ' · ' + esc(j.location) : ''}</span></span><button data-mkmand="${esc(j.id)}">Créer la fiche mandat</button></div>`).join('')}` : '';
+}
+function mandForm(m) {
+  const kind = co(m.company_key || '').kind;
+  const ft = m.fee_type || (kind === 'startup' ? 'forfait' : 'pct');
+  return `<div class="fgrid">
+<label>Poste<input name="title" value="${esc(m.title || '')}" required></label>
+<label>Client<input name="company" value="${esc(m.company || '')}" list="mcos" required><datalist id="mcos">${[...new Set(coStats().map((x) => x.name))].slice(0, 400).map((n) => `<option value="${esc(n)}">`).join('')}</datalist></label>
+<label>Lieu<input name="location" value="${esc(m.location || '')}" placeholder="ex. Lausanne, VD"></label>
+<label>Statut<select name="status">${Object.entries(MST).map(([k, l]) => `<option value="${k}"${k === (m.status || 'ouvert') ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+<label>Honoraires<select name="fee_type"><option value="pct"${ft === 'pct' ? ' selected' : ''}>% du salaire annuel brut</option><option value="forfait"${ft === 'forfait' ? ' selected' : ''}>Forfait (CHF)</option></select></label>
+<label>Montant (% ou CHF)<input name="fee_value" type="number" step="any" value="${esc(m.fee_value ?? (ft === 'forfait' ? 5000 : 10))}"></label>
+<label>Salaire du poste<input name="salary" value="${esc(m.salary || '')}" placeholder="ex. 110–125k"></label>
+<label>Contact client<input name="contact" value="${esc(m.contact || '')}" placeholder="Nom, fonction, téléphone"></label>
+<label>Ouvert le<input name="opened_on" type="date" value="${esc(m.opened_on || today())}"></label>
+<label>Échéance<input name="deadline" type="date" value="${esc(m.deadline || '')}"></label>
+<label class="full">Texte de l'offre<textarea name="description" style="min-height:90px" placeholder="Collez l'offre ou le cahier des charges : il sert au sourcing LinkedIn.">${esc(m.description || '')}</textarea></label>
+<label class="full">Notes<textarea name="notes" style="min-height:70px">${esc(m.notes || '')}</textarea></label></div>`;
+}
+async function saveMand(id, f) {
+  const company = f.company.trim(), m0 = id ? S.mands.get(id) : null;
+  const row = { title: f.title.trim(), company, company_key: ckeyOf(company), location: f.location.trim() || null, status: f.status, fee_type: f.fee_type, fee_value: f.fee_value === '' ? null : Number(f.fee_value), salary: f.salary.trim() || null, contact: f.contact.trim() || null, opened_on: f.opened_on || today(), deadline: f.deadline || null, description: f.description.trim() || null, notes: f.notes.trim() || null, updated_at: new Date().toISOString() };
+  // Annonce « Mandat » liée : elle sert au sourcing LinkedIn et au matching des CV.
+  const jid = m0?.job_id || f.job_id || ('m' + hash(row.title + '|' + company + '|' + row.opened_on));
+  const old = S.jobs.get(jid) || {};
+  const job = { id: jid, title: row.title, company, company_key: row.company_key, location: row.location, canton: (String(row.location || '').match(/\b(VD|GE|FR|VS|NE)\b/) || [])[1] || null, source: old.source || 'Mandat', url: old.url || null, posted_at: old.posted_at || row.opened_on, first_seen: old.first_seen || today(), last_seen: today(), description: (row.description || old.description || '').slice(0, 4000) || null, queries: old.queries || ['mandat'], hidden: !mActive(row) && (old.source || 'Mandat') === 'Mandat' };
+  const { error: je } = await sb.from('radar_jobs').upsert(job, { onConflict: 'id' });
+  if (je) throw new Error(je.message);
+  S.jobs.set(jid, { ...old, ...job });
+  row.job_id = jid;
+  const q = id ? sb.from('radar_mandates').update(row).eq('id', id).select().single() : sb.from('radar_mandates').insert(row).select().single();
+  const { data, error } = await q; if (error) throw new Error(error.message);
+  S.mands.set(data.id, data); renderMands(); renderJobs(); fillSrcJobs();
+  return data.id;
+}
+function newMand(pre = {}) {
+  if (S.mandErr) { alert('Lancez d\'abord radar-mandats.sql dans Supabase (SQL Editor), puis rechargez la page.'); return; }
+  const j = pre.job_id ? S.jobs.get(pre.job_id) : null;
+  const m = j ? { title: j.title, company: j.company, company_key: j.company_key, location: j.location, description: j.description, opened_on: j.posted_at || today() } : {};
+  openDr(`<button class="x" data-close>Fermer</button><h2 id="drT">Nouveau mandat</h2><form id="mandF">${mandForm(m)}<div class="bar" style="margin:10px 0 0"><button class="pri">Créer le mandat</button><span class="small muted" id="mandM"></span></div></form>`);
+  $('#mandF').onsubmit = async (e) => {
+    e.preventDefault(); $('#mandM').textContent = 'Enregistrement…';
+    try { const id = await saveMand(null, { ...Object.fromEntries(new FormData(e.target)), job_id: pre.job_id }); openMand(id); }
+    catch (err) { $('#mandM').textContent = 'Enregistrement impossible : ' + err.message; }
+  };
+}
+function openMand(id) {
+  const m = S.mands.get(id); if (!m) return;
+  const ls = mandCands(m).sort((a, b) => Object.keys(SUBST).indexOf(b.x.status) - Object.keys(SUBST).indexOf(a.x.status));
+  const linkedIds = new Set(ls.map((l) => l.c.id)), mv = verts(m.title)[0];
+  const others = [...S.cvs.values()].filter((c) => !linkedIds.has(c.id) && (trk(c).status || 'actif') !== 'archive').sort((a, b) => ((vertOf(b) === mv) - (vertOf(a) === mv)) || refOf(a).localeCompare(refOf(b)));
+  const sugg = others.filter((c) => mv && vertOf(c) === mv).slice(0, 6);
+  openDr(`<button class="x" data-close>Fermer</button><h2 id="drT">${esc(m.title)}</h2>
+<p style="margin:2px 0 6px"><button class="co" data-co="${esc(m.company_key)}">${esc(m.company)}</button> <span class="cst mst-${m.status}">${esc(MST[m.status])}</span> <span class="small muted">· ${esc(feeTxt(m))}${m.salary ? ' · salaire ' + esc(m.salary) : ''} · ouvert le ${frD(m.opened_on)}${m.deadline ? ' · échéance ' + frD(m.deadline) : ''}</span></p>
+<div class="bar" style="margin:8px 0 14px">${m.job_id ? `<button class="pri" data-msrc="${esc(m.id)}">Sourcer sur LinkedIn</button>` : ''}</div>
+<h3 style="font-size:19px">Candidats liés (${ls.length})</h3>
+<div class="subs">${ls.map(({ c, x }) => `<div class="sub"><div><span class="cref">${esc(refOf(c))}</span> <button class="co" data-cand="${esc(c.id)}" data-opencand="1">${esc(realName(c))}</button><div class="meta"><span>${esc(vertOf(c))}</span><span>${esc(titleOf(c))}</span><span>depuis le ${frD(x.date)}</span></div>${x.notes ? `<p class="small" style="margin:3px 0 0">${esc(x.notes)}</p>` : ''}</div><select data-substat="${esc(x.id)}" data-cand="${esc(c.id)}" aria-label="Étape">${Object.entries(SUBST).map(([k, v]) => `<option value="${k}"${k === x.status ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select><button data-delsub="${esc(x.id)}" data-cand="${esc(c.id)}">Retirer</button></div>`).join('') || '<p class="muted small">Aucun candidat lié pour l\'instant.</p>'}</div>
+<form id="mlinkF" class="bar" style="margin:12px 0 0"><select name="cand" aria-label="Candidat à lier" style="flex:1;min-width:200px"><option value="">Lier un candidat…</option>${others.map((c) => `<option value="${esc(c.id)}">${esc(refOf(c))} · ${esc(realName(c))}${vertOf(c) ? ' · ' + esc(vertOf(c)) : ''}</option>`).join('')}</select><select name="status" aria-label="Étape">${Object.entries(SUBST).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select><button class="pri">Lier</button></form>
+${sugg.length ? `<p class="small muted" style="margin:10px 0 4px">Candidats de la même verticale (${esc(mv)}) :</p><div class="chips">${sugg.map((c) => `<button data-mlink="${esc(c.id)}" data-mandid="${esc(m.id)}">+ ${esc(refOf(c))} · ${esc(realName(c))}</button>`).join('')}</div>` : ''}
+<details style="margin-top:22px"><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Modifier le mandat</summary><form id="mandF">${mandForm(m)}<div class="bar" style="margin:10px 0 0"><button class="pri">Enregistrer</button><button type="button" id="mandDel">Supprimer le mandat</button><span class="small muted" id="mandM"></span></div></form></details>`);
+  $('#dr').dataset.mand = id;
+  $('#mlinkF').onsubmit = async (e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); if (!f.cand) return; await addSub(f.cand, { mandate_id: id, status: f.status }, false); };
+  $('#mandF').onsubmit = async (e) => {
+    e.preventDefault(); $('#mandM').textContent = 'Enregistrement…';
+    try { await saveMand(id, Object.fromEntries(new FormData(e.target))); openMand(id); } catch (err) { $('#mandM').textContent = 'Enregistrement impossible : ' + err.message; }
+  };
+  $('#mandDel').onclick = async () => {
+    if (!confirm(`Supprimer le mandat « ${m.title} » ? Les candidats gardent leur historique de soumission.`)) return;
+    const { error } = await sb.from('radar_mandates').delete().eq('id', id);
+    if (error) { $('#mandM').textContent = error.message; return; }
+    S.mands.delete(id); closeDr(); renderMands();
+  };
+}
+$('#mq').oninput = renderMands; $('#mst').onchange = renderMands; $('#addMand').onclick = () => newMand();

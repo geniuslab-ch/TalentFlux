@@ -74,7 +74,7 @@ nav a[aria-current=page]{color:var(--ink);border-color:var(--acc)}
   </div>
 </header>
 <nav><div class="wrap">
-  <a href="#annonces">Annonces</a><a href="#entreprises">Entreprises</a><a href="#candidats">Candidats (CV)</a><a href="#suivi">Suivi candidats</a><a href="#sourcing">Sourcing LinkedIn</a><a href="#recherches">Recherches et réglages</a>
+  <a href="#annonces">Annonces</a><a href="#entreprises">Entreprises</a><a href="#candidats">Candidats (CV)</a><a href="#suivi">Suivi candidats</a><a href="#mandats">Mandats</a><a href="#sourcing">Sourcing LinkedIn</a><a href="#recherches">Recherches et réglages</a>
 </div></nav>
 
 <style>
@@ -184,6 +184,8 @@ details.coldl{margin-top:22px}details.coldl summary{cursor:pointer;font-weight:6
 .cref{display:inline-block;min-width:34px;text-align:center;font-weight:700;color:var(--acc);background:light-dark(#e9ecff,#151a45);border-radius:6px;padding:2px 6px}
 .cst{display:inline-block;font-size:12.5px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
 .cst-soumis,.cst-envoye{border-color:#9aa3f0}.cst-entretien,.cst-offre{border-color:#e0a030;color:light-dark(#8a5a00,#f0c060)}.cst-place{border-color:#1f9d6b;color:light-dark(#127a52,#5fd3a3)}.cst-refuse,.cst-archive{color:var(--mute)}
+.mst-ouvert,.mst-en_cours{border-color:#9aa3f0}.mst-pause{color:var(--mute)}.mst-pourvu{border-color:#1f9d6b;color:light-dark(#127a52,#5fd3a3)}.mst-perdu,.mst-annule{color:var(--mute)}
+.pipe{display:flex;gap:6px;flex-wrap:wrap}.pipe span{font-size:12px;color:var(--mute)}
 .subs{margin:8px 0 0}.sub{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .fgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}@media(max-width:600px){.fgrid{grid-template-columns:1fr}}
 .fgrid label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mute)}.fgrid .full{grid-column:1/-1}
@@ -196,6 +198,16 @@ details.coldl{margin-top:22px}details.coldl summary{cursor:pointer;font-weight:6
     <button class="pri" id="addCand">Ajouter un candidat</button><button id="csvCand">Exporter (CSV)</button></div>
   <p class="small muted">Chaque CV importé ou candidat ajouté reçoit un code fixe (A, B, C…) : c'est la lettre imprimée sur son CV anonymisé. Cliquez sur une ligne pour la fiche complète et les offres auxquelles le candidat a été soumis.</p>
   <div class="scroll"><table class="stack" id="stab"><thead><tr><th>Code</th><th>Nom réel</th><th>Verticale</th><th>Poste</th><th>Statut</th><th>Soumissions</th><th>Dernière action</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section id="v-mandats" class="hide">
+  <div class="sk" id="mkpi"></div>
+  <p class="small" id="mwarn" style="color:var(--hot)"></p>
+  <div class="bar"><input type="search" id="mq" placeholder="Chercher : poste, client, candidat…" aria-label="Chercher un mandat">
+    <select id="mst" aria-label="Statut du mandat"><option value="">Mandats actifs</option><option value="all">Tous</option></select>
+    <button class="pri" id="addMand">Nouveau mandat</button></div>
+  <div class="scroll"><table class="stack" id="mtab"><thead><tr><th>Poste</th><th>Client</th><th>Statut</th><th>Candidats</th><th>Honoraires</th><th>Ouvert le</th></tr></thead><tbody></tbody></table></div>
+  <div id="morph"></div>
 </section>
 <style>
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
